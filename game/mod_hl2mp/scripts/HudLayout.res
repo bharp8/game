@@ -448,6 +448,10 @@
 		"enabled" "1"
 		"wide"	 "640"
 		"tall"	 "480"
+		// Mod: HL2MP's scheme has no MenuTextFont/MenuItemFont, so the menu drew nothing (used by the honor duel)
+		"TextFont"	"Trebuchet18"
+		"ItemFont"	"Trebuchet18"
+		"ItemFontPulsing"	"Trebuchet18"
 	}
 
 	HudCloseCaption
@@ -755,4 +759,44 @@
 		"bgcolor_override"	"0 0 0 0"
 		"PaintBackgroundType"	"0" // rounded corners
 	}	
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudDuelCountdown
+	{
+		"fieldName"	"HudDuelCountdown"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudSniperScope
+	{
+		"fieldName"	"HudSniperScope"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudRoundScore
+	{
+		"fieldName"	"HudRoundScore"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudFPSLeaderboard
+	{
+		"fieldName"	"HudFPSLeaderboard"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudPsychosisTint
+	{
+		"fieldName"	"HudPsychosisTint"
+		"visible"	"1"
+		"enabled"	"1"
+	}
 }

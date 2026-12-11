@@ -45,6 +45,11 @@ public:
 
 		void Materialize( void );
 		virtual	int	ObjectCaps( void );
+
+		// Mod: hooks for this mod's weapons (the AWP uses all three).
+		virtual bool DropsOnDeath() const { return false; }	///< Dropped even when it isn't the active weapon.
+		virtual bool IgnoresArmor() const { return false; }	///< Its bullets' damage isn't absorbed by suit armor.
+		virtual void ModifyBulletDamage( CTakeDamageInfo *pInfo ) {}	///< Called for each bullet the owner fires while this is active.
 	#endif
 
 	// All predicted weapons need to implement and return true
@@ -56,6 +61,9 @@ public:
 	void WeaponSound( WeaponSound_t sound_type, float soundtime = 0.0f );
 	
 	CHL2MPSWeaponInfo const	&GetHL2MPWpnData() const;
+
+	// Mod: run speed while this is the active weapon. Scoped weapons override it to slow down.
+	virtual float GetMaxPlayerSpeed() const { return GetHL2MPWpnData().m_flMaxPlayerSpeed; }
 
 
 	virtual void FireBullets( const FireBulletsInfo_t &info );

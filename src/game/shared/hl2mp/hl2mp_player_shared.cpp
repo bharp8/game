@@ -16,6 +16,7 @@
 #endif
 
 #include "engine/IEngineSound.h"
+#include "hl2mp_movement.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
 
 extern ConVar sv_footsteps;
@@ -54,6 +55,35 @@ void CHL2MP_Player::PrecacheFootStepSounds( void )
 // the weapon, and the status of the target. Use this information to determine
 // how accurately to shoot at the target.
 //-----------------------------------------------------------------------------
+// Mod: lean angle in degrees (positive leans right).
+float CHL2MP_Player::GetLeanAngle() const
+{
+	return m_flLeanAmount * HL2MPMovement::LEAN_ANGLE;
+}
+
+// Mod: how far the body leans back while sliding, in degrees.
+float CHL2MP_Player::GetSlideTiltAngle() const
+{
+	return m_flSlideTilt * HL2MPMovement::SLIDE_BODY_TILT;
+}
+
+// Mod: eases the body back into a slide and up out of it. Runs once per tick on the
+// server and once per frame on the client, so both sides tilt the same way.
+void CHL2MP_Player::UpdateSlideTilt()
+{
+	const float flTarget = IsSliding() && IsAlive() ? 1.0f : 0.0f;
+	m_flSlideTilt = Approach( flTarget, m_flSlideTilt, gpGlobals->frametime / HL2MPMovement::SLIDE_BODY_TILT_TIME );
+}
+
+// Mod: the eyes move with the lean, so you see and shoot from where your head is.
+Vector CHL2MP_Player::EyePosition()
+{
+	Vector vecEye = BaseClass::EyePosition();
+	if ( m_flLeanAmount != 0.0f )
+		vecEye += HL2MPMovement::LeanEyeOffset( GetViewOffset(), EyeAngles()[YAW], GetLeanAngle() );
+	return vecEye;
+}
+
 Vector CHL2MP_Player::GetAttackSpread( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget )
 {
 	if ( pWeapon )
@@ -80,6 +110,10 @@ void CHL2MP_Player::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, f
 #endif
 
 	if ( GetFlags() & FL_DUCKING )
+		return;
+
+	// Mod: walking (Shift) is silent, like CS:S. Jump and hard landing sounds still play.
+	if ( !force && HL2MPMovement::IsWalking( this ) )
 		return;
 
 	m_Local.m_nStepside = !m_Local.m_nStepside;
@@ -112,7 +146,9 @@ void CHL2MP_Player::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, f
 	EmitSound_t ep;
 	ep.m_nChannel = CHAN_BODY;
 	ep.m_pSoundName = params.soundname;
-	ep.m_flVolume = fvol;
+	// Mod: footsteps are quieter than stock HL2DM.
+	constexpr float FOOTSTEP_VOLUME_SCALE = 0.5f;
+	ep.m_flVolume = fvol * FOOTSTEP_VOLUME_SCALE;
 	ep.m_SoundLevel = params.soundlevel;
 	ep.m_nFlags = 0;
 	ep.m_nPitch = params.pitch;

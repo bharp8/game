@@ -27,6 +27,7 @@
 #include "SoundEmitterSystem/isoundemittersystembase.h"
 
 #include "ilagcompensationmanager.h"
+#include "hl2mp_movement.h"
 
 int g_iLastCitizenModel = 0;
 int g_iLastCombineModel = 0;
@@ -95,6 +96,10 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	SendPropEHandle( SENDINFO( m_hRagdoll ) ),
 	SendPropInt( SENDINFO( m_iSpawnInterpCounter), 4 ),
 	SendPropInt( SENDINFO( m_iPlayerSoundType), 3 ),
+
+	// Mod: leaning and sliding. Full precision so the client's prediction matches exactly.
+	SendPropFloat( SENDINFO( m_flLeanAmount ), 0, SPROP_NOSCALE ),
+	SendPropBool( SENDINFO( m_bSliding ) ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseFlex", "m_viewtarget" ),
@@ -248,25 +253,12 @@ void CHL2MP_Player::GiveDefaultItems( void )
 {
 	EquipSuit();
 
+	// Mod: everyone spawns with a knife, AK-47 and pistol (the AK brings its own ammo).
 	CBasePlayer::GiveAmmo( 255,	"Pistol");
-	CBasePlayer::GiveAmmo( 45,	"SMG1");
-	CBasePlayer::GiveAmmo( 1,	"grenade" );
-	CBasePlayer::GiveAmmo( 6,	"Buckshot");
-	CBasePlayer::GiveAmmo( 6,	"357" );
 
-	if ( GetPlayerModelType() == PLAYER_SOUNDS_METROPOLICE || GetPlayerModelType() == PLAYER_SOUNDS_COMBINESOLDIER )
-	{
-		GiveNamedItem( "weapon_stunstick" );
-	}
-	else if ( GetPlayerModelType() == PLAYER_SOUNDS_CITIZEN )
-	{
-		GiveNamedItem( "weapon_crowbar" );
-	}
-	
+	GiveNamedItem( "weapon_knife" );
 	GiveNamedItem( "weapon_pistol" );
-	GiveNamedItem( "weapon_smg1" );
-	GiveNamedItem( "weapon_frag" );
-	GiveNamedItem( "weapon_physcannon" );
+	GiveNamedItem( "weapon_ak47" );
 
 	const char *szDefaultWeaponName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_defaultweapon" );
 
@@ -278,7 +270,7 @@ void CHL2MP_Player::GiveDefaultItems( void )
 	}
 	else
 	{
-		Weapon_Switch( Weapon_OwnsThisType( "weapon_physcannon" ) );
+		Weapon_Switch( Weapon_OwnsThisType( "weapon_ak47" ) );	// Mod: was the gravity gun, which players no longer spawn with
 	}
 }
 
@@ -339,6 +331,11 @@ void CHL2MP_Player::Spawn(void)
 {
 	m_flNextModelChangeTime = 0.0f;
 	m_flNextTeamChangeTime = 0.0f;
+
+	// Mod: stand upright and stop any slide.
+	m_flLeanAmount = 0.0f;
+	m_bSliding = false;
+	StopSound( HL2MPMovement::SLIDE_SOUND );
 
 	PickDefaultSpawnTeam();
 
@@ -466,6 +463,14 @@ void CHL2MP_Player::SetPlayerTeamModel( void )
 	SetupPlayerSoundsByModel( szModelName );
 
 	m_flNextModelChangeTime = gpGlobals->curtime + MODEL_CHANGE_INTERVAL;
+
+	// Mod: tint the model in the team's color.
+	if ( GetTeamNumber() == TEAM_RED )
+		SetRenderColor( 255, 70, 70 );
+	else if ( GetTeamNumber() == TEAM_BLUE )
+		SetRenderColor( 70, 110, 255 );
+	else
+		SetRenderColor( 255, 255, 255 );
 }
 
 void CHL2MP_Player::SetPlayerModel( void )
@@ -625,6 +630,7 @@ void CHL2MP_Player::PostThink( void )
 	}
 
 	m_PlayerAnimState.Update();
+	UpdateSlideTilt();	// Mod
 
 	// Store the eye angles pitch so the client can compute its animation state correctly.
 	m_angEyeAngles = EyeAngles();
@@ -665,6 +671,12 @@ void CHL2MP_Player::FireBullets ( const FireBulletsInfo_t &info )
 
 	if ( pWeapon )
 		this->OnMyWeaponFired( pWeapon );
+}
+
+void CHL2MP_Player::ModifyFireBulletsDamage( CTakeDamageInfo *pInfo )
+{
+	if ( CWeaponHL2MPBase *pWeapon = dynamic_cast<CWeaponHL2MPBase *>( GetActiveWeapon() ) )
+		pWeapon->ModifyBulletDamage( pInfo );
 }
 
 void CHL2MP_Player::OnMyWeaponFired( CBaseCombatWeapon* weapon )
@@ -817,9 +829,10 @@ void CHL2MP_Player::SetAnimation( PLAYER_ANIM playerAnim )
 		*/
 		else
 		{
-			if ( GetFlags() & FL_DUCKING )
+			// Mod: sliding uses the still crouch pose (leaned back in SetupBones), not crouch-walking.
+			if ( ( GetFlags() & FL_DUCKING ) || IsSliding() )
 			{
-				if ( speed > 0 )
+				if ( speed > 0 && !IsSliding() )
 				{
 					idealActivity = ACT_HL2MP_WALK_CROUCH;
 				}
@@ -1303,6 +1316,10 @@ void CHL2MP_Player::DetonateTripmines( void )
 
 void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 {
+	// Mod: stop the slide sound, which loops.
+	m_bSliding = false;
+	StopSound( HL2MPMovement::SLIDE_SOUND );
+
 	//update damage info with our accumulated physics force
 	CTakeDamageInfo subinfo = info;
 	subinfo.SetDamageForce( m_vecTotalBulletForce );
@@ -1317,6 +1334,15 @@ void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 
 	BaseClass::Event_Killed( subinfo );
 
+	// Mod: the base class only drops the active weapon; some weapons (the AWP) always go on the ground.
+	const Vector vecDropVelocity = GetAbsVelocity();
+	for ( int i = 0; i < MAX_WEAPONS; ++i )
+	{
+		CWeaponHL2MPBase *pWeapon = dynamic_cast<CWeaponHL2MPBase *>( GetWeapon( i ) );
+		if ( pWeapon && pWeapon->DropsOnDeath() )
+			Weapon_Drop( pWeapon, nullptr, &vecDropVelocity );
+	}
+
 	if ( info.GetDamageType() & DMG_DISSOLVE )
 	{
 		if ( m_hRagdoll )
@@ -1325,19 +1351,7 @@ void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 		}
 	}
 
-	CBaseEntity *pAttacker = info.GetAttacker();
-
-	if ( pAttacker )
-	{
-		int iScoreToAdd = 1;
-
-		if ( pAttacker == this )
-		{
-			iScoreToAdd = -1;
-		}
-
-		GetGlobalTeam( pAttacker->GetTeamNumber() )->AddScore( iScoreToAdd );
-	}
+	// Mod: team points for kills are given in CHL2MPRules::PlayerKilled.
 
 	FlashlightTurnOff();
 
@@ -1356,6 +1370,17 @@ int CHL2MP_Player::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 	m_vecTotalBulletForce += inputInfo.GetDamageForce();
 	
 	gamestats->Event_PlayerDamage( this, inputInfo );
+
+	// Mod: some weapons (the AWP) go straight through suit armor. Strip and restore it, like InputSetHealth.
+	const CWeaponHL2MPBase *pWeapon = dynamic_cast<CWeaponHL2MPBase *>( inputInfo.GetWeapon() );
+	if ( pWeapon && pWeapon->IgnoresArmor() )
+	{
+		const int iArmor = ArmorValue();
+		SetArmorValue( 0 );
+		const int iResult = BaseClass::OnTakeDamage( inputInfo );
+		SetArmorValue( iArmor );
+		return iResult;
+	}
 
 	return BaseClass::OnTakeDamage( inputInfo );
 }
@@ -1521,6 +1546,22 @@ ReturnSpot:
 	return pSpot;
 } 
 
+
+// Mod: gives the player every weapon and item this mod adds (cheat).
+CON_COMMAND_F( giveallmod, "Gives you every weapon and item the mod adds.", FCVAR_CHEAT )
+{
+	CBasePlayer *pPlayer = UTIL_GetCommandClient();
+	if ( !pPlayer || !pPlayer->IsAlive() )
+		return;
+
+	constexpr const char *MOD_WEAPONS[] =
+	{
+		"weapon_ak47", "weapon_knife", "weapon_awp", "weapon_ant_bomb", "weapon_flashbang",
+		"weapon_flashmob", "weapon_psychosis", "weapon_chaser", "weapon_duel",
+	};
+	for ( const char *pszWeapon : MOD_WEAPONS )
+		pPlayer->GiveNamedItem( pszWeapon );
+}
 
 CON_COMMAND( timeleft, "prints the time remaining in the match" )
 {
@@ -1779,4 +1820,42 @@ bool CHL2MP_Player::IsThreatFiringAtMe( CBaseEntity* threat ) const
 	}
 
 	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Mod: CS:S-style movement. Speed comes from the active weapon, Shift walks, no sprint.
+//-----------------------------------------------------------------------------
+void CHL2MP_Player::HandleSpeedChanges( CMoveData *mv )
+{
+	HL2MPMovement::HandleSpeedChanges( this, mv );
+}
+
+//-----------------------------------------------------------------------------
+// Mod: movement no longer uses aux power; this only runs the flashlight and breather.
+//-----------------------------------------------------------------------------
+void CHL2MP_Player::ReduceTimers( CMoveData *mv )
+{
+	SuitPower_Update();
+}
+
+//-----------------------------------------------------------------------------
+// Mod: lean and slide tilt the whole body on its feet, so tilt the bones (and with them the hitboxes).
+//-----------------------------------------------------------------------------
+void CHL2MP_Player::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
+{
+	BaseClass::SetupBones( pBoneToWorld, boneMask );
+
+	CStudioHdr *pStudioHdr = GetModelPtr();
+	if ( ( m_flLeanAmount == 0.0f && m_flSlideTilt == 0.0f ) || !pStudioHdr )
+		return;
+
+	const matrix3x4_t tilt = HL2MPMovement::LeanTransform( GetAbsOrigin(), GetAbsAngles()[YAW], GetLeanAngle(), GetSlideTiltAngle() );
+	for ( int i = 0; i < pStudioHdr->numbones(); ++i )
+	{
+		if ( !( pStudioHdr->boneFlags( i ) & boneMask ) )
+			continue;
+
+		const matrix3x4_t bone = pBoneToWorld[i];
+		ConcatTransforms( tilt, bone, pBoneToWorld[i] );
+	}
 }

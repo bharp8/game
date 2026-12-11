@@ -33,6 +33,9 @@
 	#include "voice_gamemgr.h"
 	#include "hl2mp_gameinterface.h"
 	#include "hl2mp_cvars.h"
+	#include "hl2mp_fps_leaderboard.h"
+	#include "hl2mp_duel.h"
+	#include "hl2mp_announcer.h"
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -58,8 +61,22 @@ BEGIN_NETWORK_TABLE_NOBASE( CHL2MPRules, DT_HL2MPRules )
 
 	#ifdef CLIENT_DLL
 		RecvPropBool( RECVINFO( m_bTeamPlayEnabled ) ),
+		// Mod: rounds.
+		RecvPropInt( RECVINFO( m_iRoundState ) ),
+		RecvPropFloat( RECVINFO( m_flRoundStateEndTime ) ),
+		RecvPropInt( RECVINFO( m_iRoundNumber ) ),
+		RecvPropInt( RECVINFO( m_iRoundWinner ) ),
+		RecvPropInt( RECVINFO( m_iRedRoundWins ) ),
+		RecvPropInt( RECVINFO( m_iBlueRoundWins ) ),
 	#else
 		SendPropBool( SENDINFO( m_bTeamPlayEnabled ) ),
+		// Mod: rounds.
+		SendPropInt( SENDINFO( m_iRoundState ), 3, SPROP_UNSIGNED ),
+		SendPropTime( SENDINFO( m_flRoundStateEndTime ) ),
+		SendPropInt( SENDINFO( m_iRoundNumber ), 8, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_iRoundWinner ), 3, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_iRedRoundWins ), 8, SPROP_UNSIGNED ),
+		SendPropInt( SENDINFO( m_iBlueRoundWins ), 8, SPROP_UNSIGNED ),
 	#endif
 
 END_NETWORK_TABLE()
@@ -112,6 +129,8 @@ static const char *s_PreserveEnts[] =
 	"info_player_deathmatch",
 	"info_player_combine",
 	"info_player_rebel",
+	"info_player_terrorist",		// Mod: CS:S spawn points; recreating them leaves g_pLastSpawn dangling
+	"info_player_counterterrorist",
 	"info_map_parameters",
 	"keyframe_rope",
 	"move_rope",
@@ -176,8 +195,8 @@ char *sTeamNames[] =
 {
 	"Unassigned",
 	"Spectator",
-	"Combine",
-	"Rebels",
+	"Blue",	// Mod: was "Combine"
+	"Red",	// Mod: was "Rebels"
 };
 
 CHL2MPRules::CHL2MPRules()
@@ -192,7 +211,10 @@ CHL2MPRules::CHL2MPRules()
 		g_Teams.AddToTail( pTeam );
 	}
 
-	m_bTeamPlayEnabled = teamplay.GetBool();
+	// Mod: every map is Red vs Blue rounds.
+	teamplay.SetValue( 1 );
+	m_bTeamPlayEnabled = true;
+	m_iRoundState = static_cast<int>( RoundState::NotStarted );
 	m_flIntermissionEndTime = 0.0f;
 	m_flGameStartTime = 0;
 
@@ -271,6 +293,10 @@ float CHL2MPRules::FlWeaponRespawnTime( CBaseCombatWeapon *pWeapon )
 bool CHL2MPRules::IsIntermission( void )
 {
 #ifndef CLIENT_DLL
+	// Mod: the break between rounds counts too, so players are frozen and kills don't score.
+	if ( GetRoundState() == RoundState::RoundOver || GetRoundState() == RoundState::MatchOver )
+		return true;
+
 	return m_flIntermissionEndTime > gpGlobals->curtime;
 #endif
 
@@ -283,6 +309,21 @@ void CHL2MPRules::PlayerKilled( CBasePlayer *pVictim, const CTakeDamageInfo &inf
 	if ( IsIntermission() )
 		return;
 	BaseClass::PlayerKilled( pVictim, info );
+
+	// Mod: team points. Suicides and deaths to the world don't count.
+	CBasePlayer *pScorer = GetDeathScorer( info.GetAttacker(), info.GetInflictor(), pVictim );
+	if ( pScorer && pScorer != pVictim )
+	{
+		const bool bEnemy = pScorer->GetTeamNumber() != pVictim->GetTeamNumber();
+		if ( bEnemy )
+			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::ENEMY_KILL, "ENEMY KILL" );
+		else
+		{
+			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::TEAM_KILL, "CAIN TAX" );	// friendly fire
+			Announcer_Play( "Announcer.CainTax" );
+		}
+		Announcer_PlayerKilled( pScorer, pVictim );
+	}
 #endif
 }
 
@@ -309,43 +350,10 @@ void CHL2MPRules::Think( void )
 		return;
 	}
 
-//	float flTimeLimit = mp_timelimit.GetFloat() * 60;
-	float flFragLimit = fraglimit.GetFloat();
-	
-	if ( GetMapRemainingTime() < 0 )
-	{
-		GoToIntermission();
+	// Mod: rounds replace the map time limit (mp_timelimit) and frag limit (mp_fraglimit).
+	RoundThink();
+	if ( g_fGameOver )
 		return;
-	}
-
-	if ( flFragLimit )
-	{
-		if( IsTeamplay() == true )
-		{
-			CTeam *pCombine = g_Teams[TEAM_COMBINE];
-			CTeam *pRebels = g_Teams[TEAM_REBELS];
-
-			if ( pCombine->GetScore() >= flFragLimit || pRebels->GetScore() >= flFragLimit )
-			{
-				GoToIntermission();
-				return;
-			}
-		}
-		else
-		{
-			// check if any player is over the frag limit
-			for ( int i = 1; i <= gpGlobals->maxClients; i++ )
-			{
-				CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
-
-				if ( pPlayer && pPlayer->FragCount() >= flFragLimit )
-				{
-					GoToIntermission();
-					return;
-				}
-			}
-		}
-	}
 
 	if ( gpGlobals->curtime > m_tmNextPeriodicThink )
 	{		
@@ -356,7 +364,7 @@ void CHL2MPRules::Think( void )
 
 	if ( m_flRestartGameTime > 0.0f && m_flRestartGameTime <= gpGlobals->curtime )
 	{
-		RestartGame();
+		StartRound( true, true );	// Mod: mp_restartgame restarts the match
 	}
 
 	if( m_bAwaitingReadyRestart && m_bHeardAllPlayersReady )
@@ -639,6 +647,7 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 	// Msg( "CLIENT DISCONNECTED, REMOVING FROM TEAM.\n" );
 
 	CBasePlayer *pPlayer = (CBasePlayer *)CBaseEntity::Instance( pClient );
+	Announcer_PlayerLeft( pPlayer );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -727,6 +736,10 @@ void CHL2MPRules::DeathNotice( CBasePlayer *pVictim, const CTakeDamageInfo &info
 		if ( strcmp( killer_weapon_name, "prop_combine_ball" ) == 0 )
 		{
 			killer_weapon_name = "combine_ball";
+		}
+		else if ( strcmp( killer_weapon_name, "chaser" ) == 0 )
+		{
+			killer_weapon_name = "Curse of the Djinn";	// Mod: the chaser's player-facing name
 		}
 		else if ( strcmp( killer_weapon_name, "grenade_ar2" ) == 0 )
 		{
@@ -865,9 +878,21 @@ float CHL2MPRules::GetMapRemainingTime()
 void CHL2MPRules::Precache( void )
 {
 	CBaseEntity::PrecacheScriptSound( "AlyxEmp.Charge" );
+#ifdef GAME_DLL
+	Announcer_Precache();	// Mod
+#endif
 }
 
 #ifdef GAME_DLL
+// Mod: honor duels are sealed off, and the two duelists can always hurt each other, even on the same team.
+bool CHL2MPRules::FPlayerCanTakeDamage( CBasePlayer *pPlayer, CBaseEntity *pAttacker, const CTakeDamageInfo &info )
+{
+	if ( const std::optional<bool> bDuel = HonorDuel_CanTakeDamage( pPlayer, pAttacker ) )
+		return *bDuel;
+
+	return BaseClass::FPlayerCanTakeDamage( pPlayer, pAttacker, info );
+}
+
 bool CHL2MPRules::IsOfficialMap( void )
 { 
 	static const char *s_OfficialMaps[] =
@@ -919,6 +944,10 @@ bool CHL2MPRules::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 {
 #ifndef CLIENT_DLL
+	// Mod: picks from the honor duel's player menu. Checked first because CTeamplayRules swallows "menuselect".
+	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 && HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+		return true;
+
 	if( BaseClass::ClientCommand( pEdict, args ) )
 		return true;
 
@@ -931,6 +960,17 @@ bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 
 	return false;
 }
+
+#ifndef CLIENT_DLL
+// Mod: FPS leaderboard reports come in as KeyValues commands.
+void CHL2MPRules::ClientCommandKeyValues( edict_t *pEntity, KeyValues *pKeyValues )
+{
+	if ( FPSLeaderboard_HandleKeyValues( ToBasePlayer( CBaseEntity::Instance( pEntity ) ), pKeyValues ) )
+		return;
+
+	BaseClass::ClientCommandKeyValues( pEntity, pKeyValues );
+}
+#endif
 
 // shared ammo definition
 // JAY: Trying to make a more physical bullet response
@@ -966,6 +1006,16 @@ CAmmoDef *GetAmmoDef()
 
 		// Mod: ammo for weapon_ant_bomb. Same settings as "Grenade".
 		def.AddAmmoType("AntBomb",			DMG_BURN,					TRACER_NONE,			0,			0,			5,			0,							0 );
+		// Mod: ammo for weapon_flashbang, weapon_flashmob, and weapon_psychosis. Same settings as "Grenade".
+		def.AddAmmoType("Flashbang",		DMG_BURN,					TRACER_NONE,			0,			0,			5,			0,							0 );
+		def.AddAmmoType("FlashMob",			DMG_BURN,					TRACER_NONE,			0,			0,			5,			0,							0 );
+		// Mod: AK-47, 90 in reserve like CS.
+		def.AddAmmoType("AK47",				DMG_BULLET,					TRACER_LINE_AND_WHIZ,	0,			0,			90,			BULLET_IMPULSE(200, 1225),	0 );
+		def.AddAmmoType("Psychosis",		DMG_BURN,					TRACER_NONE,			0,			0,			5,			0,							0 );
+		// Mod: AWP-style sniper rifle, 30 in reserve like CS.
+		def.AddAmmoType("AWP",				DMG_BULLET,					TRACER_LINE_AND_WHIZ,	0,			0,			30,			BULLET_IMPULSE(200, 1225),	0 );
+		// Mod: ammo for weapon_chaser. Same settings as "Grenade".
+		def.AddAmmoType("Chaser",			DMG_BURN,					TRACER_NONE,			0,			0,			5,			0,							0 );
 	}
 
 	return &def;
