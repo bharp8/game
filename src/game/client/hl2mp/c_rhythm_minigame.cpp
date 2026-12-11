@@ -198,7 +198,7 @@ namespace
 		} ), notes.end() );
 
 		for ( Note &note : notes )
-			note.endTime = std::min( note.endTime, endTime );
+			note.endTime = (std::min)( note.endTime, endTime );
 	}
 
 	/// Matches RhythmMinigameOptions on the server.

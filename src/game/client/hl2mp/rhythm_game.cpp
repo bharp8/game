@@ -31,7 +31,7 @@ Game::Game( Chart chart )
 	: m_chart( std::move( chart ) ), m_states( m_chart.notes.size() )
 {
 	for ( const Note &note : m_chart.notes )
-		m_lastNoteTime = std::max( m_lastNoteTime, note.endTime );
+		m_lastNoteTime = (std::max)( m_lastNoteTime, note.endTime );
 }
 
 void Game::Press( int column, double songTime )
@@ -173,7 +173,7 @@ void Game::Judge( size_t index, Judgment judgment, double songTime )
 	case Judgment::None:    break;
 	}
 
-	m_results.maxCombo = std::max( m_results.maxCombo, m_combo );
+	m_results.maxCombo = (std::max)( m_results.maxCombo, m_combo );
 }
 
 void Game::DropHold( size_t index )

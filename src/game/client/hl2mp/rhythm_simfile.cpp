@@ -173,7 +173,7 @@ namespace
 					if ( beat <= segStart )
 						break;
 
-					seconds += ( std::min( beat, segEnd ) - segStart ) * 60.0 / m_bpms[i].value;
+					seconds += ( (std::min)( beat, segEnd ) - segStart ) * 60.0 / m_bpms[i].value;
 				}
 			}
 
