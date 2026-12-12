@@ -35,6 +35,7 @@
 	#include "hl2mp_cvars.h"
 	#include "hl2mp_fps_leaderboard.h"
 	#include "hl2mp_duel.h"
+	#include "hl2mp_swap.h"
 	#include "hl2mp_announcer.h"
 	#include "hl2mp_pause.h"
 
@@ -651,6 +652,7 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 	CBasePlayer *pPlayer = (CBasePlayer *)CBaseEntity::Instance( pClient );
 	Announcer_PlayerLeft( pPlayer );	// Mod
 	MatchPause_ClientDisconnected( pPlayer );	// Mod
+	SwapMirror_ClientDisconnected( pPlayer );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -947,9 +949,14 @@ bool CHL2MPRules::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 {
 #ifndef CLIENT_DLL
-	// Mod: picks from the honor duel's player menu. Checked first because CTeamplayRules swallows "menuselect".
-	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 && HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
-		return true;
+	// Mod: picks from the honor duel's or swap mirror's player menu. Checked first because CTeamplayRules swallows "menuselect".
+	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 )
+	{
+		if ( HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+			return true;
+		if ( SwapMirror_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+			return true;
+	}
 
 	// Mod: Deadlock-style match pause (P key / match_pause).
 	if ( MatchPause_ClientCommand( ToBasePlayer( pEdict ), args ) )
