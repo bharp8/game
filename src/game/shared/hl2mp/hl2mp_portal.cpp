@@ -52,6 +52,10 @@ namespace
 
 	std::vector<CHL2MPPortal *> s_activePortals;
 
+#ifdef CLIENT_DLL
+	bool s_bRenderingPortalView = false;
+#endif
+
 #ifndef CLIENT_DLL
 	struct OwnerPortals
 	{
@@ -594,17 +598,80 @@ void C_HL2MPPortal::GetRenderBounds( Vector &mins, Vector &maxs )
 	maxs.Init( 60.0f, 60.0f, 60.0f );
 }
 
-int C_HL2MPPortal::DrawModel( int flags )
+void C_HL2MPPortal::EnsureMaterials()
 {
-	if ( !m_pCoreMaterial || !m_pRimMaterial )
-		return 0;
+	if ( !m_pCoreMaterial )
+		m_pCoreMaterial = materials->FindMaterial( "effects/hl2mp_portal", TEXTURE_GROUP_CLIENT_EFFECTS );
+	if ( !m_pRimMaterial )
+		m_pRimMaterial = materials->FindMaterial( "effects/hl2mp_portal_rim", TEXTURE_GROUP_CLIENT_EFFECTS );
+}
+
+void C_HL2MPPortal::DrawStencilAperture()
+{
+	EnsureMaterials();
+	if ( !m_pCoreMaterial || m_pCoreMaterial->IsErrorMaterial() )
+		return;
 
 	Vector n, r, u;
 	GetBasis( n, r, u );
 
-	const Vector center = GetAbsOrigin() + n * 0.5f;
+	// Slightly off the host wall so the aperture passes depth test against the wall while
+	// crates, walls, and players in front of the portal still properly occlude it.
+	const Vector center = GetAbsOrigin() + n * 1.25f;
+	const float pulse = 1.0f + 0.025f * sinf( gpGlobals->curtime * 6.0f );
+	const float w = HALF_WIDTH * pulse * 0.94f;
+	const float h = HALF_HEIGHT * pulse * 0.94f;
+
+	constexpr int SEGMENTS = 36;
+	constexpr float TWO_PI = 6.2831853f;
+
+	CMatRenderContextPtr pRenderContext( materials );
+	pRenderContext->Bind( m_pCoreMaterial, this );
+
+	IMesh *pMesh = pRenderContext->GetDynamicMesh();
+	CMeshBuilder mb;
+	mb.Begin( pMesh, MATERIAL_TRIANGLES, SEGMENTS );
+
+	// Alpha=0 on $translucent: leaves framebuffer color & depth untouched, tests scene depth, writes stencil.
+	for ( int i = 0; i < SEGMENTS; ++i )
+	{
+		const float a0 = TWO_PI * i / SEGMENTS;
+		const float a1 = TWO_PI * ( i + 1 ) / SEGMENTS;
+		const Vector p0 = center + r * ( cosf( a0 ) * w ) + u * ( sinf( a0 ) * h );
+		const Vector p1 = center + r * ( cosf( a1 ) * w ) + u * ( sinf( a1 ) * h );
+
+		mb.Position3fv( center.Base() );
+		mb.Color4ub( 0, 0, 0, 0 );
+		mb.TexCoord2f( 0, 0.5f, 0.5f );
+		mb.AdvanceVertex();
+
+		mb.Position3fv( p0.Base() );
+		mb.Color4ub( 0, 0, 0, 0 );
+		mb.TexCoord2f( 0, 0.5f, 0.5f );
+		mb.AdvanceVertex();
+
+		mb.Position3fv( p1.Base() );
+		mb.Color4ub( 0, 0, 0, 0 );
+		mb.TexCoord2f( 0, 0.5f, 0.5f );
+		mb.AdvanceVertex();
+	}
+
+	mb.End();
+	pMesh->Draw();
+}
+
+void C_HL2MPPortal::DrawPortalVisuals( bool bDrawCore )
+{
+	EnsureMaterials();
+	if ( !m_pCoreMaterial || !m_pRimMaterial || m_pCoreMaterial->IsErrorMaterial() || m_pRimMaterial->IsErrorMaterial() )
+		return;
+
+	Vector n, r, u;
+	GetBasis( n, r, u );
+
+	const Vector center = GetAbsOrigin() + n * 0.75f;
 	const float t = gpGlobals->curtime;
-	const float pulse = 1.0f + 0.03f * sinf( t * 6.0f );
+	const float pulse = 1.0f + 0.025f * sinf( t * 6.0f );
 	const float w = HALF_WIDTH * pulse;
 	const float h = HALF_HEIGHT * pulse;
 
@@ -616,16 +683,17 @@ int C_HL2MPPortal::DrawModel( int flags )
 	const unsigned char coreR = m_bIsOrange ? 120 : 15;
 	const unsigned char coreG = m_bIsOrange ? 45 : 55;
 	const unsigned char coreB = m_bIsOrange ? 10 : 120;
-	const unsigned char coreAlpha = m_bLinked ? 215 : 95;
+	const unsigned char coreAlpha = m_bLinked ? 185 : 115;
 
-	constexpr int SEGMENTS = 32;
+	constexpr int SEGMENTS = 36;
 	constexpr float TWO_PI = 6.2831853f;
 
 	CMatRenderContextPtr pRenderContext( materials );
 
-	// 1. Translucent dark energy core ellipse.
-	pRenderContext->Bind( m_pCoreMaterial, this );
+	// 1. Translucent dark energy core ellipse (only drawn when unlinked or inside a recursive portal view).
+	if ( bDrawCore )
 	{
+		pRenderContext->Bind( m_pCoreMaterial, this );
 		IMesh *pMesh = pRenderContext->GetDynamicMesh();
 		CMeshBuilder mb;
 		mb.Begin( pMesh, MATERIAL_TRIANGLES, SEGMENTS );
@@ -657,7 +725,7 @@ int C_HL2MPPortal::DrawModel( int flags )
 		pMesh->Draw();
 	}
 
-	// 2. Bright additive glowing outer ring + swirling inner energy rings.
+	// 2. Bright additive glowing outer ring (interior stays 100% clear for Splitgate-style sightlines).
 	pRenderContext->Bind( m_pRimMaterial, this );
 	auto drawRing = [&]( float innerScale, float outerScale, unsigned char cr, unsigned char cg, unsigned char cb, unsigned char ca, float phase )
 	{
@@ -665,13 +733,13 @@ int C_HL2MPPortal::DrawModel( int flags )
 		CMeshBuilder mb;
 		mb.Begin( pMesh, MATERIAL_QUADS, SEGMENTS );
 
-		const Vector ringCenter = center + n * 0.4f;
+		const Vector ringCenter = center + n * 0.8f;
 		for ( int i = 0; i < SEGMENTS; ++i )
 		{
 			const float a0 = TWO_PI * i / SEGMENTS;
 			const float a1 = TWO_PI * ( i + 1 ) / SEGMENTS;
-			const float wave0 = 0.75f + 0.25f * sinf( a0 * 3.0f - t * 5.0f + phase );
-			const float wave1 = 0.75f + 0.25f * sinf( a1 * 3.0f - t * 5.0f + phase );
+			const float wave0 = 0.78f + 0.22f * sinf( a0 * 3.0f - t * 5.0f + phase );
+			const float wave1 = 0.78f + 0.22f * sinf( a1 * 3.0f - t * 5.0f + phase );
 
 			const Vector in0 = ringCenter + r * ( cosf( a0 ) * w * innerScale ) + u * ( sinf( a0 ) * h * innerScale );
 			const Vector out0 = ringCenter + r * ( cosf( a0 ) * w * outerScale ) + u * ( sinf( a0 ) * h * outerScale );
@@ -706,12 +774,86 @@ int C_HL2MPPortal::DrawModel( int flags )
 		pMesh->Draw();
 	};
 
-	drawRing( 0.88f, 1.08f, rimR, rimG, rimB, 255, 0.0f );
-	drawRing( 0.94f, 1.02f, 255, 255, 255, m_bLinked ? 210 : 120, 1.5f );
-	if ( m_bLinked )
+	drawRing( 0.90f, 1.10f, rimR, rimG, rimB, 255, 0.0f );
+	drawRing( 0.94f, 1.02f, 255, 255, 255, m_bLinked ? 235 : 130, 1.5f );
+	if ( bDrawCore && m_bLinked )
 		drawRing( 0.55f, 0.65f, rimR, rimG, rimB, 130, 3.14f );
+}
 
+int C_HL2MPPortal::DrawModel( int flags )
+{
+	// In the main view, linked portals are rendered by CViewRender::RenderHL2MPPortals
+	// (live see-through stencil window + rim), so skip them during the main entity pass.
+	if ( IsLinked() && !s_bRenderingPortalView )
+		return 0;
+
+	DrawPortalVisuals( true );
 	return 1;
+}
+
+bool HL2MPPortal_IsRenderingPortalView()
+{
+	return s_bRenderingPortalView;
+}
+
+void HL2MPPortal_SetRenderingPortalView( bool bRendering )
+{
+	s_bRenderingPortalView = bRendering;
+}
+
+void HL2MPPortal_CollectVisibleLinked( const Vector &vecEyeOrigin, const Vector &vecEyeForward,
+	CUtlVector<C_HL2MPPortal *> &outPortals, int iMaxPortals )
+{
+	outPortals.RemoveAll();
+	if ( s_activePortals.empty() || iMaxPortals <= 0 )
+		return;
+
+	struct Candidate
+	{
+		C_HL2MPPortal *pPortal;
+		float flDistSqr;
+	};
+	std::vector<Candidate> candidates;
+
+	for ( C_HL2MPPortal *pPortal : s_activePortals )
+	{
+		if ( !pPortal || pPortal->IsDormant() || !pPortal->IsLinked() )
+			continue;
+
+		C_HL2MPPortal *pExit = pPortal->GetLinkedPortal();
+		if ( !pExit || pExit->IsDormant() )
+			continue;
+
+		Vector n, r, u;
+		pPortal->GetBasis( n, r, u );
+
+		const Vector toEye = vecEyeOrigin - pPortal->GetAbsOrigin();
+		// Must be on the front side of the portal plane.
+		if ( DotProduct( toEye, n ) < -4.0f )
+			continue;
+
+		// Quick behind-camera cull (accounting for portal radius).
+		const Vector toPortal = pPortal->GetAbsOrigin() - vecEyeOrigin;
+		const float flDistSqr = toPortal.LengthSqr();
+		if ( flDistSqr > 128.0f * 128.0f )
+		{
+			Vector dir = toPortal;
+			VectorNormalize( dir );
+			if ( DotProduct( dir, vecEyeForward ) < -0.15f )
+				continue;
+		}
+
+		candidates.push_back( { pPortal, flDistSqr } );
+	}
+
+	std::sort( candidates.begin(), candidates.end(), []( const Candidate &a, const Candidate &b )
+	{
+		return a.flDistSqr < b.flDistSqr;
+	} );
+
+	const int nTake = MIN( static_cast<int>( candidates.size() ), iMaxPortals );
+	for ( int i = 0; i < nTake; ++i )
+		outPortals.AddToTail( candidates[i].pPortal );
 }
 
 #endif // !CLIENT_DLL

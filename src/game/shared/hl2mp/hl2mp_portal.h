@@ -68,7 +68,13 @@ private:
 	void GetRenderBounds( Vector &mins, Vector &maxs ) override;
 	int DrawModel( int flags ) override;
 
+	/// Draws an alpha-0 aperture ellipse (depth-tested, no depth/color write) to stamp the stencil mask.
+	void DrawStencilAperture();
+	/// Draws the Splitgate-style glowing outer portal rim (and optionally a tinted translucent core).
+	void DrawPortalVisuals( bool bDrawCore );
+
 private:
+	void EnsureMaterials();
 	IMaterial *m_pCoreMaterial = nullptr;
 	IMaterial *m_pRimMaterial = nullptr;
 #endif
@@ -92,5 +98,13 @@ bool HL2MPPortal_Place( CBasePlayer *pPlayer, bool bOrange, Vector &vecOutHit );
 /// for tracers emerging from the final exit portal).
 bool HL2MPPortal_TraceBullet( const Vector &vecStart, const Vector &vecEnd, unsigned int fMask,
 	ITraceFilter *pFilter, trace_t &tr, Vector &vecDir, Vector &vecOutEntryHit, Vector &vecOutExitStart );
+
+#ifdef CLIENT_DLL
+/// Client-side Splitgate-style stencil portal rendering helpers (called from viewrender.cpp).
+bool HL2MPPortal_IsRenderingPortalView();
+void HL2MPPortal_SetRenderingPortalView( bool bRendering );
+void HL2MPPortal_CollectVisibleLinked( const Vector &vecEyeOrigin, const Vector &vecEyeForward,
+	CUtlVector<C_HL2MPPortal *> &outPortals, int iMaxPortals );
+#endif
 
 #endif // HL2MP_PORTAL_H
