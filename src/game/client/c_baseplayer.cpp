@@ -54,6 +54,10 @@
 #include "tf_gamerules.h"
 #endif
 
+#ifdef HL2MP
+#include "hl2mp_portal.h"
+#endif
+
 #if defined USES_ECON_ITEMS
 #include "econ_wearable.h"
 #endif
@@ -1931,6 +1935,14 @@ void C_BasePlayer::ThirdPersonSwitch( bool bThirdperson )
 
 #ifdef TF_CLIENT_DLL
 	if ( TFGameRules() && TFGameRules()->IsCompetitiveMode() && TFGameRules()->PlayersAreOnMatchSummaryStage() )
+	{
+		return false;
+	}
+#endif
+
+#ifdef HL2MP
+	// Mod: draw the local player's 3rd-person body and weapon when seen through a linked portal.
+	if ( HL2MPPortal_IsRenderingPortalView() )
 	{
 		return false;
 	}

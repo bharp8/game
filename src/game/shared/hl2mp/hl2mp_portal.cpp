@@ -38,7 +38,7 @@ namespace
 {
 	constexpr float SURFACE_OFFSET = 1.5f;			///< Keeps portal visuals cleanly off the wall (no Z-fighting).
 	constexpr float PLACE_MAX_DIST = 8192.0f;
-	constexpr float MIN_PARTNER_DIST = 54.0f;		///< Prevents placing blue directly on top of orange.
+	constexpr float MIN_PARTNER_DIST = 64.0f;		///< Prevents placing blue directly on top of orange.
 	constexpr float TELEPORT_COOLDOWN = 0.28f;		///< Per-entity re-entry cooldown in seconds.
 	constexpr float THINK_INTERVAL = 0.015f;		///< ~66 Hz sweep so fast grenades/players don't tunnel.
 	constexpr float MIN_WALL_EXIT_SPEED = 190.0f;
@@ -545,6 +545,27 @@ bool HL2MPPortal_Place( CBasePlayer *pPlayer, bool bOrange, Vector &vecOutHit )
 	return true;
 }
 
+void HL2MPPortal_AddPVSForPlayer( CBasePlayer *pPlayer )
+{
+	if ( !pPlayer || s_activePortals.empty() )
+		return;
+
+	for ( CHL2MPPortal *pPortal : s_activePortals )
+	{
+		if ( !pPortal || !pPortal->IsLinked() )
+			continue;
+
+		CHL2MPPortal *pExit = pPortal->GetLinkedPortal();
+		if ( !pExit )
+			continue;
+
+		Vector nExit, rExit, uExit;
+		pExit->GetBasis( nExit, rExit, uExit );
+		const Vector vecProbe = pExit->GetAbsOrigin() + nExit * 16.0f;
+		engine->AddOriginToPVS( vecProbe );
+	}
+}
+
 #else // CLIENT_DLL
 
 void C_HL2MPPortal::OnDataChanged( DataUpdateType_t updateType )
@@ -594,8 +615,8 @@ bool C_HL2MPPortal::ShouldDraw()
 
 void C_HL2MPPortal::GetRenderBounds( Vector &mins, Vector &maxs )
 {
-	mins.Init( -60.0f, -60.0f, -60.0f );
-	maxs.Init( 60.0f, 60.0f, 60.0f );
+	mins.Init( -72.0f, -72.0f, -72.0f );
+	maxs.Init( 72.0f, 72.0f, 72.0f );
 }
 
 void C_HL2MPPortal::EnsureMaterials()

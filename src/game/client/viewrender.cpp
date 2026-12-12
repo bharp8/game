@@ -5179,6 +5179,16 @@ void CViewRender::RenderHL2MPPortals( const CViewSetup &mainView )
 
 	HL2MPPortal_SetRenderingPortalView( true );
 
+	// Temporarily add the local player & their worldmodel weapon to the client leaf system
+	// so you can see yourself (and your gun) when looking through linked portals.
+	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
+	if ( pLocalPlayer )
+	{
+		pLocalPlayer->UpdateVisibility();
+		if ( C_BaseCombatWeapon *pWep = pLocalPlayer->GetActiveWeapon() )
+			pWep->UpdateVisibility();
+	}
+
 	for ( int i = 0; i < portals.Count(); ++i )
 	{
 		C_HL2MPPortal *pPortal = portals[i];
@@ -5277,6 +5287,12 @@ void CViewRender::RenderHL2MPPortals( const CViewSetup &mainView )
 	}
 
 	HL2MPPortal_SetRenderingPortalView( false );
+	if ( pLocalPlayer )
+	{
+		pLocalPlayer->UpdateVisibility();
+		if ( C_BaseCombatWeapon *pWep = pLocalPlayer->GetActiveWeapon() )
+			pWep->UpdateVisibility();
+	}
 	pRenderContext->SetStencilEnable( false );
 
 	// Restore main camera visibility state.
