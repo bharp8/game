@@ -748,3 +748,8 @@ std::optional<bool> HonorDuel_CanTakeDamage( CBasePlayer *pVictim, CBaseEntity *
 		return false;
 	return std::nullopt;
 }
+
+bool HonorDuel_IsActive()
+{
+	return g_hDuel.Get() != nullptr;
+}
