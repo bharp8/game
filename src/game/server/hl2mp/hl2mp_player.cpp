@@ -28,6 +28,7 @@
 
 #include "ilagcompensationmanager.h"
 #include "hl2mp_movement.h"
+#include "hl2mp_book.h"
 
 int g_iLastCitizenModel = 0;
 int g_iLastCombineModel = 0;
@@ -259,6 +260,7 @@ void CHL2MP_Player::GiveDefaultItems( void )
 	GiveNamedItem( "weapon_knife" );
 	GiveNamedItem( "weapon_pistol" );
 	GiveNamedItem( "weapon_ak47" );
+	GiveNamedItem( "weapon_book" );
 
 	const char *szDefaultWeaponName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_defaultweapon" );
 
@@ -336,6 +338,7 @@ void CHL2MP_Player::Spawn(void)
 	m_flLeanAmount = 0.0f;
 	m_bSliding = false;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
+	FieldGuide_Close( this, false );
 
 	PickDefaultSpawnTeam();
 
@@ -1319,6 +1322,7 @@ void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 	// Mod: stop the slide sound, which loops.
 	m_bSliding = false;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
+	FieldGuide_Close( this, false );
 
 	//update damage info with our accumulated physics force
 	CTakeDamageInfo subinfo = info;

@@ -57,6 +57,7 @@ void RegisterUserMessages( void )
 	usermessages->Register( "Psychosis", 0 );
 	usermessages->Register( "PsychosisCure", 0 );	// Mod: psychosis wears off at round end
 	usermessages->Register( "TeamPoints", -1 );		// Mod: a team's score changed (popup), see hl2mp_rounds.h
+	usermessages->Register( "FieldGuide", 1 );		// Mod: open/close the Field Guide book, see hl2mp_book.h
 
 #ifndef _X360
 	// NVNT register haptic user messages

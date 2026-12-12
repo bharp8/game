@@ -36,6 +36,7 @@
 	#include "hl2mp_fps_leaderboard.h"
 	#include "hl2mp_duel.h"
 	#include "hl2mp_announcer.h"
+	#include "hl2mp_book.h"
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -387,6 +388,7 @@ void CHL2MPRules::GoToIntermission( void )
 	if ( g_fGameOver )
 		return;
 
+	FieldGuide_CloseAll( false );	// Mod
 	g_fGameOver = true;
 
 	m_flIntermissionEndTime = gpGlobals->curtime + mp_chattime.GetInt();
@@ -648,6 +650,7 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 
 	CBasePlayer *pPlayer = (CBasePlayer *)CBaseEntity::Instance( pClient );
 	Announcer_PlayerLeft( pPlayer );	// Mod
+	FieldGuide_Close( pPlayer, false );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -946,6 +949,10 @@ bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 #ifndef CLIENT_DLL
 	// Mod: picks from the honor duel's player menu. Checked first because CTeamplayRules swallows "menuselect".
 	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 && HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+		return true;
+
+	// Mod: closing the Field Guide book unfreezes the reader.
+	if ( FieldGuide_ClientCommand( ToBasePlayer( pEdict ), args ) )
 		return true;
 
 	if( BaseClass::ClientCommand( pEdict, args ) )

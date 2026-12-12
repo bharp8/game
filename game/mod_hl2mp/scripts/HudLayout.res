@@ -799,4 +799,12 @@
 		"visible"	"1"
 		"enabled"	"1"
 	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudFieldGuide
+	{
+		"fieldName"	"HudFieldGuide"
+		"visible"	"1"
+		"enabled"	"1"
+	}
 }
