@@ -103,6 +103,7 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	SendPropBool( SENDINFO( m_bWallRunning ) ),
 	SendPropVector( SENDINFO( m_vecWallRunNormal ), -1, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flWallRunTime ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunStallTime ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flWallRunCooldown ), 0, SPROP_NOSCALE ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
@@ -342,6 +343,7 @@ void CHL2MP_Player::Spawn(void)
 	m_bWallRunning = false;
 	m_vecWallRunNormal = vec3_origin;
 	m_flWallRunTime = 0.0f;
+	m_flWallRunStallTime = 0.0f;
 	m_flWallRunCooldown = 0.0f;
 	m_flWallRunStepDist = 0.0f;
 	m_flWallRunBodyTilt = 0.0f;
@@ -1330,6 +1332,7 @@ void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 	m_bSliding = false;
 	m_bWallRunning = false;
 	m_flWallRunTime = 0.0f;
+	m_flWallRunStallTime = 0.0f;
 	m_flWallRunCooldown = 0.0f;
 	m_flWallRunStepDist = 0.0f;
 	m_flWallRunBodyTilt = 0.0f;
