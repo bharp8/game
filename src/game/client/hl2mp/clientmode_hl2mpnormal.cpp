@@ -125,6 +125,11 @@ void ClientModeHL2MPNormal::Init()
 	{
 		Warning( "Couldn't load combine panel scheme!\n" );
 	}
+
+	// Mod: enable the developer console by default so ~ works on release installs without -console.
+	ConVarRef con_enable( "con_enable" );
+	if ( con_enable.IsValid() )
+		con_enable.SetValue( 1 );
 }
 
 
