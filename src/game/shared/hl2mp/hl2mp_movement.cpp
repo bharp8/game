@@ -181,6 +181,8 @@ namespace
 		pPlayer->SetWallRunCooldown( 0.0f );
 		pPlayer->SetDoubleJumped( false );
 		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
+		pPlayer->SetWallRunAirPeakSpeed( mv->m_vecVelocity.Length2D() );
+		pPlayer->SetWallRunAirPeakTime( gpGlobals->curtime );
 
 		if ( !pPlayer->IsSliding() && ( mv->m_nButtons & IN_DUCK ) )
 			TryStartSlide( pPlayer );
@@ -221,6 +223,8 @@ namespace
 		pPlayer->SetWallRunStallTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
 		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
+		pPlayer->SetWallRunAirPeakSpeed( mv->m_vecVelocity.Length2D() );
+		pPlayer->SetWallRunAirPeakTime( gpGlobals->curtime );
 		if ( flCooldown > 0.0f )
 			pPlayer->SetWallRunCooldown( gpGlobals->curtime + flCooldown );
 	}
@@ -262,9 +266,15 @@ namespace
 		else if ( mv->m_flSideMove < -1.0f )
 			bFound = ProbeWall( -vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
 
-		// If not found via pure A/D probe, also probe along wish direction and both sides when holding W.
+		// If not found via pure A/D probe, also probe along wish direction, current horizontal velocity, and both sides when holding W.
 		if ( !bFound && fabsf( mv->m_flSideMove ) > 1.0f )
 			bFound = ProbeWall( vecWish, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		if ( !bFound && fabsf( mv->m_flSideMove ) > 1.0f )
+		{
+			Vector vecVelDir( mv->m_vecVelocity.x, mv->m_vecVelocity.y, 0.0f );
+			if ( VectorNormalize( vecVelDir ) > 40.0f )
+				bFound = ProbeWall( vecVelDir, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		}
 		if ( !bFound && mv->m_flForwardMove > 1.0f )
 		{
 			bFound = ProbeWall( vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
@@ -295,27 +305,37 @@ namespace
 		if ( !bPressingIntoWall && !bParallelForward )
 			return false;
 
-		// Compute tangent along the wall matching where the player is looking/moving.
+		// Compute tangent along the wall: follow existing along-wall motion when moving noticeably along it
+		// (unless holding W), otherwise align with look direction so angled approaches never redirect backwards.
 		Vector vecTangent( -vecNormal.y, vecNormal.x, 0.0f );
 		Vector vecHorizVel( mv->m_vecVelocity.x, mv->m_vecVelocity.y, 0.0f );
-		const Vector &vecRef = ( mv->m_flForwardMove > 1.0f || vecHorizVel.LengthSqr() < 16.0f ) ? vecForward : vecHorizVel;
+		const float flAlongCurrent = DotProduct( vecTangent, vecHorizVel );
+		const bool bUseForward = ( mv->m_flForwardMove > 1.0f ) || ( fabsf( flAlongCurrent ) < 40.0f );
+		const Vector &vecRef = bUseForward ? vecForward : vecHorizVel;
 		if ( DotProduct( vecTangent, vecRef ) < 0.0f )
 			vecTangent = -vecTangent;
 
+		// Transfer total X-Y velocity (including recent pre-strafe/pre-bump airborne speed) parallel to the wall,
+		// unless actively holding S to brake into a wall-stall.
+		const bool bHoldingBack = mv->m_flForwardMove < -1.0f;
+		const float flTotalXYSpeed = bHoldingBack
+			? flSpeed2D
+			: MAX( flSpeed2D, pPlayer->GetWallRunAirPeakSpeed() );
 		const float flAlongSpeed = MAX( 0.0f, DotProduct( vecHorizVel, vecTangent ) );
+		float flEntrySpeed = 0.0f;
 		if ( mv->m_flForwardMove > 1.0f )
 		{
-			const float flTargetSpeed = MAX( flSpeed2D, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
-			mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed;
-			mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed;
+			flEntrySpeed = MAX( flTotalXYSpeed, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+			mv->m_vecVelocity.x = vecTangent.x * flEntrySpeed;
+			mv->m_vecVelocity.y = vecTangent.y * flEntrySpeed;
 			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.5f, 25.0f );
 		}
 		else
 		{
-			// Preserve full horizontal speed when air-strafing into a wall with A/D (only stall if already slow).
-			const float flKeepSpeed = ( flSpeed2D >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED ) ? flSpeed2D : flAlongSpeed;
-			mv->m_vecVelocity.x = vecTangent.x * flKeepSpeed;
-			mv->m_vecVelocity.y = vecTangent.y * flKeepSpeed;
+			// Transfer full X-Y speed parallel to the wall when locking on with A/D (only stall if already slow).
+			flEntrySpeed = ( flTotalXYSpeed >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED ) ? flTotalXYSpeed : flAlongSpeed;
+			mv->m_vecVelocity.x = vecTangent.x * flEntrySpeed;
+			mv->m_vecVelocity.y = vecTangent.y * flEntrySpeed;
 			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.45f, 18.0f );
 		}
 
@@ -326,6 +346,8 @@ namespace
 		pPlayer->SetWallRunStepDist( 0.0f );
 		pPlayer->SetDoubleJumped( false );
 		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
+		pPlayer->SetWallRunAirPeakSpeed( flEntrySpeed );
+		pPlayer->SetWallRunAirPeakTime( gpGlobals->curtime );
 		player->m_Local.m_flFallVelocity = 0.0f;
 
 		Vector vecOrigin = mv->GetAbsOrigin();
@@ -433,10 +455,10 @@ namespace
 		if ( !( mv->m_nButtons & IN_JUMP ) )
 			mv->m_nOldButtons &= ~IN_JUMP;
 
-		// Horizontal speed: preserve full existing momentum along the wall!
+		// Horizontal speed: preserve full X-Y momentum along the wall (including gentle bends/seams)!
 		// Holding W accelerates up to at least 1.25x run speed; holding S brakes into a wall-stall;
 		// holding only A/D preserves whatever speed you carried in (gliding fast if fast, stalling if slow).
-		const float flAlongSpeed = MAX( 0.0f, DotProduct( vecHorizVel, vecTangent ) );
+		const float flAlongSpeed = ( DotProduct( vecHorizVel, vecTangent ) > 0.0f ) ? vecHorizVel.Length2D() : 0.0f;
 		const bool bHoldingBack = mv->m_flForwardMove < -1.0f;
 		float flTargetSpeed = flAlongSpeed;
 		if ( bHoldingBack )
@@ -588,10 +610,29 @@ namespace
 	{
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
 
+		// Track recent airborne peak X-Y speed so air-strafing or brushing a wall right before locking on
+		// still transfers your full horizontal momentum parallel to the wall.
+		const float flCurSpeed2D = mv->m_vecVelocity.Length2D();
 		if ( pPlayer->GetGroundEntity() != nullptr )
 		{
 			pPlayer->SetDoubleJumped( false );
 			pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
+			pPlayer->SetWallRunAirPeakSpeed( flCurSpeed2D );
+			pPlayer->SetWallRunAirPeakTime( gpGlobals->curtime );
+		}
+		else if ( !pPlayer->IsWallRunning() )
+		{
+			const float flPeak = pPlayer->GetWallRunAirPeakSpeed();
+			if ( flCurSpeed2D >= flPeak )
+			{
+				pPlayer->SetWallRunAirPeakSpeed( flCurSpeed2D );
+				pPlayer->SetWallRunAirPeakTime( gpGlobals->curtime );
+			}
+			else if ( gpGlobals->curtime - pPlayer->GetWallRunAirPeakTime() > HL2MPMovement::WALLRUN_SPEED_GRACE_TIME )
+			{
+				const float flDecayed = Approach( flCurSpeed2D, flPeak, HL2MPMovement::WALLRUN_SPEED_DECAY_RATE * gpGlobals->frametime );
+				pPlayer->SetWallRunAirPeakSpeed( flDecayed );
+			}
 		}
 
 		if ( !pPlayer->IsWallRunning() )
