@@ -517,8 +517,9 @@ namespace
 			return false;
 		}
 
-		// Midair double jump: delayed 0.3s after leaving ground/wall so mwheel bhops don't burn it,
-		// redirects horizontal velocity toward WASD while preserving speed, and lifts Z by 3/4 of a ground jump.
+		// Midair double jump: delayed 0.3s after leaving ground/wall, blocked when close to landing,
+		// adds directional WASD impulse onto existing X-Y momentum (or leaves X-Y untouched if no keys held),
+		// and lifts Z by 3/4 of a ground jump.
 		if ( pPlayer->GetGroundEntity() == nullptr
 			&& !pPlayer->IsWallRunning()
 			&& pPlayer->IsAlive()
@@ -528,19 +529,38 @@ namespace
 			&& gpGlobals->curtime >= pPlayer->GetDoubleJumpReadyTime()
 			&& !( mv->m_nOldButtons & IN_JUMP ) )
 		{
+			// Don't double jump when about to touch walkable ground—let the player land/bhop cleanly.
+			trace_t trGround;
+			TracePlayerBBox( mv->GetAbsOrigin(),
+				mv->GetAbsOrigin() - Vector( 0.0f, 0.0f, HL2MPMovement::DOUBLE_JUMP_MIN_GROUND_CLEARANCE ),
+				PlayerSolidMask(), COLLISION_GROUP_PLAYER_MOVEMENT, trGround );
+			if ( trGround.fraction < 1.0f && !trGround.startsolid && trGround.plane.normal.z >= 0.7f )
+				return BaseClass::CheckJumpButton();
+
 			pPlayer->SetDoubleJumped( true );
 			mv->m_nOldButtons |= IN_JUMP;
 
-			// Redirect horizontal velocity toward the player's WASD wish direction while preserving speed.
+			// Add directional WASD impulse onto existing momentum instead of replacing it.
+			// If no movement keys are pressed, leave X-Y velocity completely untouched.
 			Vector vecForward, vecRight;
 			AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
 			Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
 			vecWish.z = 0.0f;
-			if ( VectorNormalize( vecWish ) > 0.0f )
+			if ( VectorNormalize( vecWish ) > 0.01f )
 			{
-				const float flSpeed = MAX( mv->m_vecVelocity.Length2D(), HL2MPMovement::GetRunSpeed( pPlayer ) );
-				mv->m_vecVelocity.x = vecWish.x * flSpeed;
-				mv->m_vecVelocity.y = vecWish.y * flSpeed;
+				const float flOldSpeed = mv->m_vecVelocity.Length2D();
+				const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
+				mv->m_vecVelocity.x += vecWish.x * HL2MPMovement::DOUBLE_JUMP_WISH_IMPULSE;
+				mv->m_vecVelocity.y += vecWish.y * HL2MPMovement::DOUBLE_JUMP_WISH_IMPULSE;
+
+				const float flNewSpeed = mv->m_vecVelocity.Length2D();
+				const float flMaxSpeed = MAX( flOldSpeed + 100.0f, flRunSpeed * 1.35f );
+				if ( flNewSpeed > flMaxSpeed && flNewSpeed > 0.1f )
+				{
+					const float flScale = flMaxSpeed / flNewSpeed;
+					mv->m_vecVelocity.x *= flScale;
+					mv->m_vecVelocity.y *= flScale;
+				}
 			}
 
 			mv->m_vecVelocity.z = MAX( 0.0f, mv->m_vecVelocity.z ) + HL2MPMovement::DOUBLE_JUMP_IMPULSE;
