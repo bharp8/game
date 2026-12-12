@@ -57,15 +57,26 @@ IMPLEMENT_CLIENTCLASS_DT(C_HL2MP_Player, DT_HL2MP_Player, CHL2MP_Player)
 
 	RecvPropBool( RECVINFO( m_fIsWalking ) ),
 
-	// Mod: leaning and sliding.
+	// Mod: leaning, sliding, and wall running.
 	RecvPropFloat( RECVINFO( m_flLeanAmount ) ),
 	RecvPropBool( RECVINFO( m_bSliding ) ),
+	RecvPropBool( RECVINFO( m_bWallRunning ) ),
+	RecvPropBool( RECVINFO( m_bDoubleJumped ) ),
+	RecvPropVector( RECVINFO( m_vecWallRunNormal ) ),
+	RecvPropFloat( RECVINFO( m_flWallRunTime ) ),
+	RecvPropFloat( RECVINFO( m_flWallRunCooldown ) ),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_HL2MP_Player )
 	DEFINE_PRED_FIELD( m_fIsWalking, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_flLeanAmount, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_bSliding, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),		// Mod
+	DEFINE_PRED_FIELD( m_bWallRunning, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_bDoubleJumped, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_vecWallRunNormal, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_flWallRunTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_flWallRunCooldown, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_flWallRunStepDist, FIELD_FLOAT, FTYPEDESC_PRIVATE ),	// Mod
 
 	// misyl: Ammo is server side entities in HL2MP. Not catastrophic to error about.
 	// Just let the server stomp all over us.
@@ -688,10 +699,10 @@ const QAngle& C_HL2MP_Player::GetRenderAngles()
 	}
 	else
 	{
-		// Mod: lean rolls the body on its feet, and a slide leans it back.
+		// Mod: lean/wall-run rolls the body on its feet, and a slide leans it back.
 		m_angLeanRender = m_PlayerAnimState.GetRenderAngles();
 		m_angLeanRender[PITCH] = -GetSlideTiltAngle();
-		m_angLeanRender[ROLL] = GetLeanAngle();
+		m_angLeanRender[ROLL] = GetLeanAngle() + GetWallRunBodyTiltAngle();
 		return m_angLeanRender;
 	}
 }
@@ -899,19 +910,25 @@ void C_HL2MP_Player::CalcView( Vector &eyeOrigin, QAngle &eyeAngles, float &zNea
 
 	BaseClass::CalcView( eyeOrigin, eyeAngles, zNear, zFar, fov );
 
-	// Mod: roll the camera with the lean, and toward the slide's direction while sliding.
+	// Mod: roll the camera with the lean, toward the slide's direction while sliding, and away from the wall while wall running.
 	float flSlideRollTarget = 0.0f;
+	Vector vecViewRight;
+	AngleVectors( QAngle( 0.0f, eyeAngles[YAW], 0.0f ), nullptr, &vecViewRight, nullptr );
 	if ( IsSliding() )
 	{
 		Vector vecSlideDir = GetAbsVelocity();
 		vecSlideDir.z = 0.0f;
-		Vector vecRight;
-		AngleVectors( QAngle( 0.0f, eyeAngles[YAW], 0.0f ), nullptr, &vecRight, nullptr );
 		if ( VectorNormalize( vecSlideDir ) > 0.0f )
-			flSlideRollTarget = HL2MPMovement::SLIDE_CAMERA_ROLL * DotProduct( vecSlideDir, vecRight );
+			flSlideRollTarget = HL2MPMovement::SLIDE_CAMERA_ROLL * DotProduct( vecSlideDir, vecViewRight );
 	}
 	m_flSlideCameraRoll = Approach( flSlideRollTarget, m_flSlideCameraRoll, fabsf( HL2MPMovement::SLIDE_CAMERA_ROLL ) * gpGlobals->frametime / 0.15f );
-	eyeAngles[ROLL] += GetLeanAngle() + m_flSlideCameraRoll;
+
+	float flWallRunRollTarget = 0.0f;
+	if ( IsWallRunning() )
+		flWallRunRollTarget = HL2MPMovement::WALLRUN_CAMERA_ROLL * DotProduct( m_vecWallRunNormal, vecViewRight );
+	m_flWallRunCameraRoll = Approach( flWallRunRollTarget, m_flWallRunCameraRoll, HL2MPMovement::WALLRUN_CAMERA_ROLL * gpGlobals->frametime / HL2MPMovement::WALLRUN_TILT_TIME );
+
+	eyeAngles[ROLL] += GetLeanAngle() + m_flSlideCameraRoll + m_flWallRunCameraRoll;
 }
 
 IRagdoll* C_HL2MP_Player::GetRepresentativeRagdoll() const

@@ -31,6 +31,9 @@ namespace HL2MPMovement
 	/// Upward jump velocity: sqrt( 2 * 800 * 57 ), the CS:S jump (57 units at 800 gravity).
 	constexpr float JUMP_IMPULSE = 301.993377f;
 
+	/// Upward velocity for the midair double jump (refreshed on ground or wall run).
+	constexpr float DOUBLE_JUMP_IMPULSE = 301.993377f;
+
 	/// Run speed for the player's active weapon.
 	float GetRunSpeed( CBasePlayer *pPlayer );
 
@@ -69,6 +72,26 @@ namespace HL2MPMovement
 
 	/// Sound played while sliding.
 	constexpr const char *SLIDE_SOUND = "Player.Slide";
+
+	// Wall running (Titanfall-style: auto-attach while airborne + moving forward beside a wall, Space to wall-kick).
+	constexpr float WALLRUN_ATTACH_DIST = 16.0f;			///< Probe distance to catch a wall.
+	constexpr float WALLRUN_STICK_DIST = 22.0f;				///< Probe distance to stay glued along corners/seams.
+	constexpr float WALLRUN_MIN_FLOOR_CLEARANCE = 6.0f;		///< Must be at least this far above the floor to attach.
+	constexpr float WALLRUN_MAX_NORMAL_Z = 0.2f;			///< Max vertical normal component (nearly vertical walls only).
+	constexpr float WALLRUN_MIN_SPEED_FRACTION = 0.55f;		///< Min horizontal speed fraction of run speed to attach.
+	constexpr float WALLRUN_MAX_FALL_ATTACH = -420.0f;		///< Don't catch walls if plummeting faster than this.
+	constexpr float WALLRUN_SPEED_BOOST = 1.25f;			///< Horizontal run speed multiplier along a wall.
+	constexpr float WALLRUN_MAX_SPEED_FRACTION = 1.65f;		///< Speed cap when chaining wall kicks.
+	constexpr float WALLRUN_MAX_DURATION = 2.5f;			///< Max seconds on a single wall before dropping off.
+	constexpr float WALLRUN_KICK_UP = 315.0f;				///< Upward velocity on a wall-kick jump.
+	constexpr float WALLRUN_KICK_OUT = 240.0f;				///< Outward velocity away from the wall on kick.
+	constexpr float WALLRUN_KICK_FORWARD_BOOST = 55.0f;		///< Extra forward speed gained on wall kick.
+	constexpr float WALLRUN_SAME_WALL_COOLDOWN = 0.45f;		///< Seconds before re-attaching to the same wall normal.
+	constexpr float WALLRUN_ANY_WALL_COOLDOWN = 0.12f;		///< Brief grace period before catching a different wall.
+	constexpr float WALLRUN_CAMERA_ROLL = 15.0f;			///< Camera tilt in degrees away from the wall.
+	constexpr float WALLRUN_BODY_TILT = 22.0f;				///< Third-person body tilt in degrees away from the wall.
+	constexpr float WALLRUN_TILT_TIME = 0.15f;				///< Seconds to ease camera and body tilt in/out.
+	constexpr float WALLRUN_STEP_DIST = 96.0f;				///< Distance between wall-run footsteps.
 
 	/// Transform that tilts a body standing at origin, facing flYaw, by flLeanAngle degrees (positive leans right)
 	/// and flTiltBack degrees backward, pivoting on its feet.

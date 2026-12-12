@@ -97,9 +97,14 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	SendPropInt( SENDINFO( m_iSpawnInterpCounter), 4 ),
 	SendPropInt( SENDINFO( m_iPlayerSoundType), 3 ),
 
-	// Mod: leaning and sliding. Full precision so the client's prediction matches exactly.
+	// Mod: leaning, sliding, and wall running. Full precision so the client's prediction matches exactly.
 	SendPropFloat( SENDINFO( m_flLeanAmount ), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO( m_bSliding ) ),
+	SendPropBool( SENDINFO( m_bWallRunning ) ),
+	SendPropBool( SENDINFO( m_bDoubleJumped ) ),
+	SendPropVector( SENDINFO( m_vecWallRunNormal ), -1, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunTime ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunCooldown ), 0, SPROP_NOSCALE ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseFlex", "m_viewtarget" ),
@@ -332,9 +337,16 @@ void CHL2MP_Player::Spawn(void)
 	m_flNextModelChangeTime = 0.0f;
 	m_flNextTeamChangeTime = 0.0f;
 
-	// Mod: stand upright and stop any slide.
+	// Mod: stand upright and stop any slide or wall run.
 	m_flLeanAmount = 0.0f;
 	m_bSliding = false;
+	m_bWallRunning = false;
+	m_bDoubleJumped = false;
+	m_vecWallRunNormal = vec3_origin;
+	m_flWallRunTime = 0.0f;
+	m_flWallRunCooldown = 0.0f;
+	m_flWallRunStepDist = 0.0f;
+	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
 
 	PickDefaultSpawnTeam();
@@ -814,7 +826,7 @@ void CHL2MP_Player::SetAnimation( PLAYER_ANIM playerAnim )
 	}
 	else if ( playerAnim == PLAYER_IDLE || playerAnim == PLAYER_WALK )
 	{
-		if ( !( GetFlags() & FL_ONGROUND ) && GetActivity( ) == ACT_HL2MP_JUMP )	// Still jumping
+		if ( !IsWallRunning() && !( GetFlags() & FL_ONGROUND ) && GetActivity( ) == ACT_HL2MP_JUMP )	// Still jumping
 		{
 			idealActivity = GetActivity( );
 		}
@@ -1316,8 +1328,14 @@ void CHL2MP_Player::DetonateTripmines( void )
 
 void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 {
-	// Mod: stop the slide sound, which loops.
+	// Mod: stop the slide sound (which loops) and clear wall-run state.
 	m_bSliding = false;
+	m_bWallRunning = false;
+	m_bDoubleJumped = false;
+	m_flWallRunTime = 0.0f;
+	m_flWallRunCooldown = 0.0f;
+	m_flWallRunStepDist = 0.0f;
+	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
 
 	//update damage info with our accumulated physics force
@@ -1839,17 +1857,18 @@ void CHL2MP_Player::ReduceTimers( CMoveData *mv )
 }
 
 //-----------------------------------------------------------------------------
-// Mod: lean and slide tilt the whole body on its feet, so tilt the bones (and with them the hitboxes).
+// Mod: lean, wall run, and slide tilt the whole body on its feet, so tilt the bones (and with them the hitboxes).
 //-----------------------------------------------------------------------------
 void CHL2MP_Player::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
 	BaseClass::SetupBones( pBoneToWorld, boneMask );
 
 	CStudioHdr *pStudioHdr = GetModelPtr();
-	if ( ( m_flLeanAmount == 0.0f && m_flSlideTilt == 0.0f ) || !pStudioHdr )
+	const float flBodyRoll = GetLeanAngle() + GetWallRunBodyTiltAngle();
+	if ( ( flBodyRoll == 0.0f && m_flSlideTilt == 0.0f ) || !pStudioHdr )
 		return;
 
-	const matrix3x4_t tilt = HL2MPMovement::LeanTransform( GetAbsOrigin(), GetAbsAngles()[YAW], GetLeanAngle(), GetSlideTiltAngle() );
+	const matrix3x4_t tilt = HL2MPMovement::LeanTransform( GetAbsOrigin(), GetAbsAngles()[YAW], flBodyRoll, GetSlideTiltAngle() );
 	for ( int i = 0; i < pStudioHdr->numbones(); ++i )
 	{
 		if ( !( pStudioHdr->boneFlags( i ) & boneMask ) )
