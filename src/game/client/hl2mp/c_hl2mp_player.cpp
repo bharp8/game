@@ -65,6 +65,7 @@ IMPLEMENT_CLIENTCLASS_DT(C_HL2MP_Player, DT_HL2MP_Player, CHL2MP_Player)
 	RecvPropVector( RECVINFO( m_vecWallRunNormal ) ),
 	RecvPropFloat( RECVINFO( m_flWallRunTime ) ),
 	RecvPropFloat( RECVINFO( m_flWallRunCooldown ) ),
+	RecvPropFloat( RECVINFO( m_flLeadedGhostEndTime ) ),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_HL2MP_Player )
@@ -77,6 +78,7 @@ BEGIN_PREDICTION_DATA( C_HL2MP_Player )
 	DEFINE_PRED_FIELD( m_flWallRunTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_flWallRunCooldown, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_flWallRunStepDist, FIELD_FLOAT, FTYPEDESC_PRIVATE ),	// Mod
+	DEFINE_PRED_FIELD( m_flLeadedGhostEndTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 
 	// misyl: Ammo is server side entities in HL2MP. Not catastrophic to error about.
 	// Just let the server stomp all over us.

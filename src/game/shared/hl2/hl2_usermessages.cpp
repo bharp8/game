@@ -63,6 +63,7 @@ void RegisterUserMessages( void )
 	usermessages->Register( "FFAState", -1 );		// Mod: FFA score/leader state, see hl2mp_gamemodes.h
 	usermessages->Register( "FFAPoints", -1 );		// Mod: FFA personal score popup, see hl2mp_gamemodes.h
 	usermessages->Register( "HardpointState", -1 );	// Mod: Hardpoint active site/control state, see hl2mp_gamemodes.h
+	usermessages->Register( "LeadedGhost", -1 );	// Mod: Leaded Ghost global grounding state, see hl2mp_leadedghost.h
 
 #ifndef _X360
 	// NVNT register haptic user messages

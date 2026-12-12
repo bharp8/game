@@ -159,12 +159,14 @@ namespace
 			{
 				"5. Chaos Setpieces",
 				{
-					"LUCKY BOX: CURSE OF THE DJINN",
+					"LUCKY BOX: DJINN & LEADED GHOST",
 					{
-						{ "Gnome Grenade -> The Djinn",
-						  "Throw the garden gnome grenade; after a 1.5-second fuse it unleashes the Curse of the Djinn—a relentless 500 HP entity that navigates the map's nav mesh at 250 u/s." },
-						{ "Kills Everyone on Touch",
-						  "The Djinn has zero team loyalty: it always hunts the nearest living player, including whoever threw it, and kills instantly on contact (kills are credited to the thrower). Focus fire to take down its 500 HP before it wipes the lobby." },
+						{ "Curse of the Djinn",
+						  "Throw the garden gnome grenade; after 1.5s it unleashes a 500 HP Djinn that hunts the nearest living player (including you) at 250 u/s and kills on touch. Kills credit the thrower." },
+						{ "Leaded Ghost (Single-Use)",
+						  "Left-click to summon the Leaded Ghost, slamming EVERYONE except you (enemies and teammates) straight out of the air and weighting them down for 15 seconds." },
+						{ "Grounded & Heavy (15s)",
+						  "Affected players cannot jump, double-jump, or wall-run, move at 75% speed, and drop like lead off ledges—persisting even through respawn until the 15-second timer expires." },
 					}
 				},
 				{

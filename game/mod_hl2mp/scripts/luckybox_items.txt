@@ -17,4 +17,5 @@
 	"item"	"weapon_swap"
 	"item"	"weapon_mimicbox"
 	"item"	"weapon_portalgun"
+	"item"	"weapon_leadedghost"
 }

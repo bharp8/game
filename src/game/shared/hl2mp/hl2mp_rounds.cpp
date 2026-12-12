@@ -23,6 +23,7 @@
 #include "hl2mp_announcer.h"
 #include "hl2mp_pause.h"
 #include "hl2mp_book.h"
+#include "hl2mp_leadedghost.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -181,6 +182,7 @@ void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 	}
 
 	// Run after RestartGame() so freshly-recreated map entities (func_bomb_target) and beams persist.
+	LeadedGhost_ClearAll();
 	Gamemodes_OnRoundStart( bNewMatch );
 }
 
@@ -188,6 +190,7 @@ void CHL2MPRules::EndFFAMatch( CBasePlayer *pWinner )
 {
 	MatchPause_OnRoundEnd();
 	FieldGuide_CloseAll( false );
+	LeadedGhost_ClearAll();
 
 	m_iRoundWinner = pWinner ? 1 : TEAM_UNASSIGNED;
 	m_iRoundState = static_cast<int>( RoundState::MatchOver );
@@ -206,7 +209,7 @@ void CHL2MPRules::EndRound( int iWinner )
 {
 	MatchPause_OnRoundEnd();
 	FieldGuide_CloseAll( false );
-
+	LeadedGhost_ClearAll();
 	if ( iWinner == TEAM_RED )
 		m_iRedRoundWins = m_iRedRoundWins + 1;
 	else if ( iWinner == TEAM_BLUE )

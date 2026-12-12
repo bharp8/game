@@ -40,6 +40,7 @@
 	#include "hl2mp_announcer.h"
 	#include "hl2mp_pause.h"
 	#include "hl2mp_book.h"
+	#include "hl2mp_leadedghost.h"	// Mod
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -900,6 +901,7 @@ void CHL2MPRules::Precache( void )
 #ifdef GAME_DLL
 	Announcer_Precache();	// Mod
 	Gamemodes_Precache();	// Mod
+	LeadedGhost_Precache();	// Mod
 #endif
 }
 
