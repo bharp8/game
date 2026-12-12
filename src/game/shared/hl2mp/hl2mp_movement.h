@@ -37,6 +37,12 @@ namespace HL2MPMovement
 	/// 0.3s airborne delay before double jump can trigger (protects mouse-wheel bhop jumps).
 	constexpr float DOUBLE_JUMP_DELAY = 0.3f;
 
+	/// Additive horizontal impulse added along WASD on double jump (preserves existing momentum).
+	constexpr float DOUBLE_JUMP_WISH_IMPULSE = 200.0f;
+
+	/// Minimum height above walkable ground required to trigger a double jump (lets you land/bhop cleanly).
+	constexpr float DOUBLE_JUMP_MIN_GROUND_CLEARANCE = 24.0f;
+
 	/// Run speed for the player's active weapon.
 	float GetRunSpeed( CBasePlayer *pPlayer );
 
