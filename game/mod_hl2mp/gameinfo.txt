@@ -78,6 +78,11 @@
 			game				|appid_243750|hl2
 			platform			|appid_243750|platform
 
+			// Counter-Strike: Source content and maps (app 240), for players who own it.
+			// Searched after all HL2 content so it can only ADD files, never override them.
+			game				|appid_240|cstrike/cstrike_pak.vpk
+			game				|appid_240|cstrike
+
 			// Optional local-only content (e.g. mounted from other games you own).
 			// Searched after all HL2 content so it can only ADD files, never override them.
 			// This folder is gitignored and is not shipped with the mod.
