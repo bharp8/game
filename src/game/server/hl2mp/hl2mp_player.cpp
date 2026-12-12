@@ -47,10 +47,11 @@ LINK_ENTITY_TO_CLASS( player, CHL2MP_Player );
 LINK_ENTITY_TO_CLASS( info_player_combine, CPointEntity );
 LINK_ENTITY_TO_CLASS( info_player_rebel, CPointEntity );
 
-// Spawn points used by Counter-Strike: Source maps. Registering them lets those
+// Spawn points used by Counter-Strike: Source and Garry's Mod maps. Registering them lets those
 // maps load their spawns so EntSelectSpawnPoint() can fall back to them.
 LINK_ENTITY_TO_CLASS( info_player_terrorist, CPointEntity );
 LINK_ENTITY_TO_CLASS( info_player_counterterrorist, CPointEntity );
+LINK_ENTITY_TO_CLASS( gmod_player_start, CPointEntity );
 
 // specific to the local player
 BEGIN_SEND_TABLE_NOBASE( CHL2MP_Player, DT_HL2MPLocalPlayerExclusive )
@@ -1462,6 +1463,16 @@ CBaseEntity* CHL2MP_Player::EntSelectSpawnPoint( void )
 		if ( bHasT || bHasCT )
 		{
 			pSpawnpointName = bUseCT ? "info_player_counterterrorist" : "info_player_terrorist";
+			pLastSpawnPoint = g_pLastSpawn;
+		}
+		else if ( gEntList.FindEntityByClassname( NULL, "gmod_player_start" ) != NULL )
+		{
+			pSpawnpointName = "gmod_player_start";
+			pLastSpawnPoint = g_pLastSpawn;
+		}
+		else if ( gEntList.FindEntityByClassname( NULL, "info_player_start" ) != NULL )
+		{
+			pSpawnpointName = "info_player_start";
 			pLastSpawnPoint = g_pLastSpawn;
 		}
 	}
