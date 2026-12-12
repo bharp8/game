@@ -66,16 +66,7 @@ namespace HL2MPLeanInput
 {
 int GetButtonBits()
 {
-	if ( cl_lean_toggle.GetBool() )
-		return BitsFor( s_toggled );
-
-	// Holding both keys leans toward the one pressed last.
-	if ( s_bLeftHeld && s_bRightHeld )
-		return BitsFor( s_lastPressed );
-	if ( s_bLeftHeld )
-		return IN_LEANLEFT;
-	if ( s_bRightHeld )
-		return IN_LEANRIGHT;
+	// Mod: leaning is disabled (commands stay registered as no-ops so older configs don't spam errors).
 	return 0;
 }
 }
