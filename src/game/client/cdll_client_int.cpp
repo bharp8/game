@@ -1184,6 +1184,55 @@ void CHLClient::PostInit()
 	}
 #endif
 
+#ifdef HL2MP
+	// Mod: optionally mount Garry's Mod (app 4000) maps/content at runtime if installed,
+	// without putting |appid_4000| in gameinfo.txt (which would make Steam require GMod).
+	if ( steamapicontext && steamapicontext->SteamApps() && steamapicontext->SteamApps()->BIsAppInstalled( 4000 ) )
+	{
+		char szGModRoot[ MAX_PATH * 2 ];
+		if ( steamapicontext->SteamApps()->GetAppInstallDir( 4000, szGModRoot, sizeof( szGModRoot ) ) > 0 )
+		{
+			V_AppendSlash( szGModRoot, sizeof( szGModRoot ) );
+			char szGModDir[ MAX_PATH * 2 ];
+			V_snprintf( szGModDir, sizeof( szGModDir ), "%sgarrysmod", szGModRoot );
+
+			char szVpk[ MAX_PATH * 2 ];
+			V_snprintf( szVpk, sizeof( szVpk ), "%s/garrysmod.vpk", szGModDir );
+			if ( g_pFullFileSystem->FileExists( szVpk, NULL ) )
+				g_pFullFileSystem->AddSearchPath( szVpk, "GAME", PATH_ADD_TO_TAIL );
+
+			g_pFullFileSystem->AddSearchPath( szGModDir, "GAME", PATH_ADD_TO_TAIL );
+
+			char szDownload[ MAX_PATH * 2 ];
+			V_snprintf( szDownload, sizeof( szDownload ), "%s/download", szGModDir );
+			if ( g_pFullFileSystem->IsDirectory( szDownload, NULL ) )
+				g_pFullFileSystem->AddSearchPath( szDownload, "GAME", PATH_ADD_TO_TAIL );
+
+			// Mount any unpacked addon folders in garrysmod/addons/*.
+			char szAddonsPattern[ MAX_PATH * 2 ];
+			V_snprintf( szAddonsPattern, sizeof( szAddonsPattern ), "%s/addons/*", szGModDir );
+			FileFindHandle_t findHandle = FILESYSTEM_INVALID_FIND_HANDLE;
+			for ( const char *pszEntry = g_pFullFileSystem->FindFirst( szAddonsPattern, &findHandle );
+			      pszEntry != NULL;
+			      pszEntry = g_pFullFileSystem->FindNext( findHandle ) )
+			{
+				if ( pszEntry[0] == '.' )
+					continue;
+				if ( !g_pFullFileSystem->FindIsDirectory( findHandle ) )
+					continue;
+
+				char szAddonDir[ MAX_PATH * 2 ];
+				V_snprintf( szAddonDir, sizeof( szAddonDir ), "%s/addons/%s", szGModDir, pszEntry );
+				g_pFullFileSystem->AddSearchPath( szAddonDir, "GAME", PATH_ADD_TO_TAIL );
+			}
+			if ( findHandle != FILESYSTEM_INVALID_FIND_HANDLE )
+				g_pFullFileSystem->FindClose( findHandle );
+
+			Msg( "Mounted optional Garry's Mod content from %s\n", szGModDir );
+		}
+	}
+#endif
+
 	if ( !r_lightmap_bicubic_set.GetBool() && materials )
 	{
 		MaterialAdapterInfo_t info{};
