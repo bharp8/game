@@ -5180,13 +5180,18 @@ void CViewRender::RenderHL2MPPortals( const CViewSetup &mainView )
 	HL2MPPortal_SetRenderingPortalView( true );
 
 	// Temporarily add the local player & their worldmodel weapon to the client leaf system
-	// so you can see yourself (and your gun) when looking through linked portals.
+	// and flush dirty renderables into BSP leaves so you see yourself through linked portals.
 	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
 	if ( pLocalPlayer )
 	{
+		pLocalPlayer->InvalidateBoneCache();
 		pLocalPlayer->UpdateVisibility();
 		if ( C_BaseCombatWeapon *pWep = pLocalPlayer->GetActiveWeapon() )
+		{
+			pWep->InvalidateBoneCache();
 			pWep->UpdateVisibility();
+		}
+		ClientLeafSystem()->PreRender();
 	}
 
 	for ( int i = 0; i < portals.Count(); ++i )
@@ -5292,6 +5297,7 @@ void CViewRender::RenderHL2MPPortals( const CViewSetup &mainView )
 		pLocalPlayer->UpdateVisibility();
 		if ( C_BaseCombatWeapon *pWep = pLocalPlayer->GetActiveWeapon() )
 			pWep->UpdateVisibility();
+		ClientLeafSystem()->PreRender();
 	}
 	pRenderContext->SetStencilEnable( false );
 
