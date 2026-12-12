@@ -17,7 +17,7 @@
 #include "ammodef.h"
 #include "weapon_parse.h"
 #include "nav_mesh.h"
-#include "hl2mp_psychosis.h"
+#include "explode.h"
 
 #include <algorithm>
 #include <string>
@@ -379,7 +379,7 @@ void CLuckyBox::BoxTouch( CBaseEntity *pOther )
 //-----------------------------------------------------------------------------
 // Mimic Lucky Box (item_mimicbox): placed by a player via weapon_mimicbox.
 // Looks nearly identical to a real Lucky Box with a subtle green tint; arms
-// after 2 seconds and inflicts Psychosis on whoever opens it.
+// after 2 seconds and detonates like a lethal frag grenade on whoever opens it.
 //-----------------------------------------------------------------------------
 class CMimicBox : public CBaseAnimating
 {
@@ -389,11 +389,13 @@ class CMimicBox : public CBaseAnimating
 public:
 	void Precache() override;
 	void Spawn() override;
+	void SetPlacer( CBasePlayer *pPlacer ) { m_hPlacer = pPlacer; }
 
 private:
 	void BoxTouch( CBaseEntity *pOther );
 
 	float m_flArmTime = 0.0f;
+	CHandle<CBasePlayer> m_hPlacer;
 };
 
 LINK_ENTITY_TO_CLASS( item_mimicbox, CMimicBox );
@@ -403,10 +405,16 @@ BEGIN_DATADESC( CMimicBox )
 	DEFINE_ENTITYFUNC( BoxTouch ),
 END_DATADESC()
 
+void MimicBox_SetPlacer( CBaseEntity *pEntity, CBasePlayer *pPlacer )
+{
+	if ( CMimicBox *pBox = dynamic_cast<CMimicBox *>( pEntity ) )
+		pBox->SetPlacer( pPlacer );
+}
+
 void CMimicBox::Precache()
 {
 	PrecacheModel( BOX_MODEL );
-	UTIL_PrecacheOther( "npc_psychosis" );
+	UTIL_PrecacheOther( "env_explosion" );
 }
 
 void CMimicBox::Spawn()
@@ -438,9 +446,12 @@ void CMimicBox::BoxTouch( CBaseEntity *pOther )
 	if ( !pPlayer || !pPlayer->IsAlive() || IsMarkedForDeletion() )
 		return;
 
-	Psychosis_Inflict( pPlayer, 1.0f );
+	SetTouch( nullptr );
 	ClientPrint( pPlayer, HUD_PRINTCENTER, "It was a mimic!" );
 
-	SetTouch( nullptr );
+	// Frag-style lethal blast (260 dmg / 280 radius kills even 100 HP + 100 armor point-blank).
+	CBaseEntity *pAttacker = m_hPlacer.Get() ? static_cast<CBaseEntity *>( m_hPlacer.Get() ) : static_cast<CBaseEntity *>( pPlayer );
+	ExplosionCreate( GetAbsOrigin(), vec3_angle, pAttacker, 260, 280, 0, 0.0f, this );
+
 	UTIL_Remove( this );
 }
