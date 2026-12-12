@@ -43,6 +43,9 @@
 #include "VGuiMatSurface/IMatSystemSurface.h"
 #include "vgui_int.h"
 #include "ienginevgui.h"
+#ifdef HL2MP
+#include "hl2mp_portal.h"
+#endif
 #include "ScreenSpaceEffects.h"
 #include "toolframework_client.h"
 #include "c_func_reflective_glass.h"
@@ -2126,6 +2129,12 @@ void CViewRender::RenderView( const CViewSetup &viewRender, int nClearFlags, int
 		// We can still use the 'current view' stuff set up in ViewDrawScene
 		s_bCanAccessCurrentView = true;
 
+#ifdef HL2MP
+		if ( !g_pIntroData )
+		{
+			RenderHL2MPPortals( viewRender );
+		}
+#endif
 
 		engine->DrawPortals();
 
@@ -5063,6 +5072,224 @@ void CPortalSkyboxView::Draw()
 	g_CurrentViewID = iCurrentViewID;
 }
 #endif // PORTAL
+
+#ifdef HL2MP
+//-----------------------------------------------------------------------------
+// Mod: 3D skybox view for Splitgate-style see-through portals.
+// Uses the exit portal's in-world probe point for skybox visibility (since the
+// virtual camera often sits inside solid BSP geometry behind the exit wall).
+//-----------------------------------------------------------------------------
+class CHL2MPPortalSkyboxView : public CSkyboxView
+{
+	DECLARE_CLASS( CHL2MPPortalSkyboxView, CSkyboxView );
+public:
+	CHL2MPPortalSkyboxView( CViewRender *pMainView )
+		: CSkyboxView( pMainView ), m_pRenderTarget( NULL ), m_vecVisOrigin( vec3_origin ) {}
+
+	bool Setup( const CViewSetup &view, const Vector &vecVisOrigin, int *pClearFlags,
+		SkyboxVisibility_t *pSkyboxVisible, ITexture *pRenderTarget )
+	{
+		m_vecVisOrigin = vecVisOrigin;
+		m_pRenderTarget = pRenderTarget;
+		return BaseClass::Setup( view, pClearFlags, pSkyboxVisible );
+	}
+
+	void Draw() override
+	{
+		int iCurrentViewID = g_CurrentViewID;
+		Frustum FrustumBackup;
+		memcpy( FrustumBackup, GetFrustum(), sizeof( Frustum ) );
+
+		CMatRenderContextPtr pRenderContext( materials );
+		bool bClippingEnabled = pRenderContext->EnableClipping( false );
+
+		DrawInternal( VIEW_3DSKY, false, m_pRenderTarget, NULL );
+
+		pRenderContext->EnableClipping( bClippingEnabled );
+		memcpy( GetFrustum(), FrustumBackup, sizeof( Frustum ) );
+		render->OverrideViewFrustum( FrustumBackup );
+		g_CurrentViewID = iCurrentViewID;
+	}
+
+protected:
+	SkyboxVisibility_t ComputeSkyboxVisibility() override
+	{
+		if ( !r_3dsky.GetBool() )
+			return SKYBOX_NOT_VISIBLE;
+		return engine->IsSkyboxVisibleFromPoint( m_vecVisOrigin );
+	}
+
+private:
+	ITexture *m_pRenderTarget;
+	Vector m_vecVisOrigin;
+};
+
+//-----------------------------------------------------------------------------
+// Mod: Renders Splitgate-style live see-through portal windows using the
+// hardware stencil buffer + exit-plane user clip plane.
+//-----------------------------------------------------------------------------
+void CViewRender::RenderHL2MPPortals( const CViewSetup &mainView )
+{
+	Vector vecCamFwd, vecCamRight, vecCamUp;
+	AngleVectors( mainView.angles, &vecCamFwd, &vecCamRight, &vecCamUp );
+
+	constexpr int MAX_PORTALS_PER_FRAME = 6;
+	CUtlVector<C_HL2MPPortal *> portals;
+	HL2MPPortal_CollectVisibleLinked( mainView.origin, vecCamFwd, portals, MAX_PORTALS_PER_FRAME );
+	if ( portals.Count() == 0 )
+		return;
+
+	const Vector vecOldOrigin = CurrentViewOrigin();
+	const QAngle vecOldAngles = CurrentViewAngles();
+	const int iCurrentViewID = g_CurrentViewID;
+
+	Frustum FrustumBackup;
+	memcpy( FrustumBackup, GetFrustum(), sizeof( Frustum ) );
+
+	ITexture *pRTColor = NULL;
+	if ( g_pMaterialSystemHardwareConfig->GetHDRType() == HDR_TYPE_FLOAT )
+	{
+		pRTColor = GetFullFrameFrameBufferTexture( 0 );
+	}
+
+	CMatRenderContextPtr pRenderContext( materials );
+
+	// Pass 1: Stamp each visible linked portal's aperture into the stencil buffer (IDs 1..N)
+	// against the pristine main-scene depth buffer so walls/crates/players occlude portals accurately.
+	pRenderContext->ClearBuffers( false, false, true );
+	pRenderContext->SetStencilEnable( true );
+	pRenderContext->SetStencilCompareFunction( STENCILCOMPARISONFUNCTION_ALWAYS );
+	pRenderContext->SetStencilPassOperation( STENCILOPERATION_REPLACE );
+	pRenderContext->SetStencilFailOperation( STENCILOPERATION_KEEP );
+	pRenderContext->SetStencilZFailOperation( STENCILOPERATION_KEEP );
+	pRenderContext->SetStencilTestMask( 0xFF );
+	pRenderContext->SetStencilWriteMask( 0xFF );
+
+	for ( int i = 0; i < portals.Count(); ++i )
+	{
+		pRenderContext->SetStencilReferenceValue( i + 1 );
+		portals[i]->DrawStencilAperture();
+	}
+
+	// Pass 2: Render the virtual exit camera inside each portal's stencil mask.
+	pRenderContext->SetStencilCompareFunction( STENCILCOMPARISONFUNCTION_EQUAL );
+	pRenderContext->SetStencilPassOperation( STENCILOPERATION_KEEP );
+	pRenderContext->SetStencilFailOperation( STENCILOPERATION_KEEP );
+	pRenderContext->SetStencilZFailOperation( STENCILOPERATION_KEEP );
+
+	HL2MPPortal_SetRenderingPortalView( true );
+
+	for ( int i = 0; i < portals.Count(); ++i )
+	{
+		C_HL2MPPortal *pPortal = portals[i];
+		C_HL2MPPortal *pExit = pPortal ? pPortal->GetLinkedPortal() : NULL;
+		if ( !pExit )
+			continue;
+
+		pRenderContext->SetStencilReferenceValue( i + 1 );
+
+		// Build virtual camera transformed rigidly through Portal -> Exit.
+		CViewSetup portalView = mainView;
+		portalView.origin = pPortal->TransformPointToLinked( mainView.origin );
+
+		Vector vecVirtFwd = pPortal->TransformVectorToLinked( vecCamFwd );
+		Vector vecVirtRight = pPortal->TransformVectorToLinked( vecCamRight );
+		Vector vecVirtUp = pPortal->TransformVectorToLinked( vecCamUp );
+		VectorNormalize( vecVirtFwd );
+		VectorNormalize( vecVirtUp );
+		vecVirtRight = CrossProduct( vecVirtFwd, vecVirtUp );
+		VectorNormalize( vecVirtRight );
+		vecVirtUp = CrossProduct( vecVirtRight, vecVirtFwd );
+		VectorNormalize( vecVirtUp );
+
+		matrix3x4_t camMat;
+		MatrixSetColumn( vecVirtFwd, 0, camMat );
+		MatrixSetColumn( -vecVirtRight, 1, camMat );
+		MatrixSetColumn( vecVirtUp, 2, camMat );
+		MatrixSetColumn( vec3_origin, 3, camMat );
+		MatrixAngles( camMat, portalView.angles );
+
+		Vector nExit, rExit, uExit;
+		pExit->GetBasis( nExit, rExit, uExit );
+		const Vector vecExitProbe = pExit->GetAbsOrigin() + nExit * 16.0f;
+
+		VisibleFogVolumeInfo_t fogInfo;
+		render->GetVisibleFogVolume( vecExitProbe, &fogInfo );
+
+		ViewCustomVisibility_t customVis;
+		customVis.AddVisOrigin( vecExitProbe );
+		if ( fogInfo.m_nVisibleFogVolumeLeaf >= 0 )
+			customVis.ForceViewLeaf( fogInfo.m_nVisibleFogVolumeLeaf );
+		VisOverrideData_t visOverride;
+		visOverride.m_vecVisOrigin = vecExitProbe;
+		visOverride.m_fDistToAreaPortalTolerance = 64.0f;
+		customVis.ForceVisOverride( visOverride );
+
+		// Clear color & depth strictly inside this portal's stencil region.
+		pRenderContext->ClearBuffersObeyStencil( true, true );
+
+		// Render 3D skybox inside the portal window if the map uses one.
+		int skyClearFlags = 0;
+		SkyboxVisibility_t nSkyboxVis = SKYBOX_NOT_VISIBLE;
+		bool bDrew3DSkybox = false;
+		{
+			CRefPtr<CHL2MPPortalSkyboxView> pSkyView = new CHL2MPPortalSkyboxView( this );
+			if ( pSkyView->Setup( portalView, vecExitProbe, &skyClearFlags, &nSkyboxVis, pRTColor ) )
+			{
+				bDrew3DSkybox = true;
+				AddViewToScene( pSkyView );
+				pRenderContext->ClearBuffersObeyStencil( false, true );
+			}
+		}
+
+		// Push virtual 3D view and clip everything behind the exit portal's host wall.
+		render->Push3DView( portalView, 0, pRTColor, GetFrustum() );
+		Vector4D clipPlane;
+		clipPlane.AsVector3D() = nExit;
+		clipPlane.w = DotProduct( nExit, pExit->GetAbsOrigin() ) - 1.0f;
+		const bool bWasClipEnabled = pRenderContext->EnableClipping( true );
+		pRenderContext->PushCustomClipPlane( clipPlane.Base() );
+
+		SetupCurrentView( portalView.origin, portalView.angles, VIEW_MONITOR );
+
+		unsigned int visFlags = 0;
+		SetupVis( portalView, visFlags, &customVis );
+
+		WaterRenderInfo_t waterInfo;
+		DetermineWaterRenderInfo( fogInfo, waterInfo );
+
+		const bool bDraw2DSkybox = r_skybox.GetBool() && !bDrew3DSkybox;
+		{
+			CRefPtr<CSimpleWorldView> pWorldView = new CSimpleWorldView( this );
+			pWorldView->Setup( portalView, 0, bDraw2DSkybox, fogInfo, waterInfo, &customVis );
+			AddViewToScene( pWorldView );
+		}
+
+		DisableFog();
+
+		pRenderContext->PopCustomClipPlane();
+		pRenderContext->EnableClipping( bWasClipEnabled );
+		render->PopView( GetFrustum() );
+
+		memcpy( GetFrustum(), FrustumBackup, sizeof( Frustum ) );
+		render->OverrideViewFrustum( FrustumBackup );
+		SetupCurrentView( vecOldOrigin, vecOldAngles, (view_id_t)iCurrentViewID );
+	}
+
+	HL2MPPortal_SetRenderingPortalView( false );
+	pRenderContext->SetStencilEnable( false );
+
+	// Restore main camera visibility state.
+	unsigned int mainVisFlags = 0;
+	SetupVis( mainView, mainVisFlags, NULL );
+
+	// Pass 3: Draw the bright glowing Splitgate rim around every visible linked portal.
+	for ( int i = 0; i < portals.Count(); ++i )
+	{
+		portals[i]->DrawPortalVisuals( false );
+	}
+}
+#endif // HL2MP
 
 
 //-----------------------------------------------------------------------------
