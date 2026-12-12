@@ -114,6 +114,7 @@ void LeadedGhost_Trigger( CBasePlayer *pCaller )
 				{
 					pPlayer->SetWallRunning( false );
 					pPlayer->SetWallRunTime( 0.0f );
+					pPlayer->SetWallRunStallTime( 0.0f );
 					pPlayer->SetWallRunStepDist( 0.0f );
 				}
 

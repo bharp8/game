@@ -132,6 +132,8 @@ public:
 	void SetWallRunNormal( const Vector &vecNormal ) { m_vecWallRunNormal = vecNormal; }
 	float GetWallRunTime() const { return m_flWallRunTime; }
 	void SetWallRunTime( float flTime ) { m_flWallRunTime = flTime; }
+	float GetWallRunStallTime() const { return m_flWallRunStallTime; }
+	void SetWallRunStallTime( float flTime ) { m_flWallRunStallTime = flTime; }
 	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
 	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
@@ -198,6 +200,7 @@ private:
 	float m_flDoubleJumpReadyTime = 0.0f;
 	Vector m_vecWallRunNormal = vec3_origin;
 	float m_flWallRunTime = 0.0f;
+	float m_flWallRunStallTime = 0.0f;
 	float m_flWallRunCooldown = 0.0f;
 	float m_flWallRunStepDist = 0.0f;
 	float m_flLeadedGhostEndTime = 0.0f;

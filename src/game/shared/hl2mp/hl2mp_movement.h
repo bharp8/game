@@ -34,11 +34,8 @@ namespace HL2MPMovement
 	/// Upward velocity for the midair double jump: 3/4 of a ground jump (refreshed on ground or wall run).
 	constexpr float DOUBLE_JUMP_IMPULSE = JUMP_IMPULSE * 0.75f;
 
-	/// Half-second airborne delay before double jump can trigger (protects mouse-wheel bhop jumps).
-	constexpr float DOUBLE_JUMP_DELAY = 0.5f;
-
-	/// Small speed boost added along the player's existing X-Y velocity direction on double jump.
-	constexpr float DOUBLE_JUMP_SPEED_BOOST = 45.0f;
+	/// 0.3s airborne delay before double jump can trigger (protects mouse-wheel bhop jumps).
+	constexpr float DOUBLE_JUMP_DELAY = 0.3f;
 
 	/// Run speed for the player's active weapon.
 	float GetRunSpeed( CBasePlayer *pPlayer );
@@ -79,13 +76,16 @@ namespace HL2MPMovement
 	/// Sound played while sliding.
 	constexpr const char *SLIDE_SOUND = "Player.Slide";
 
-	// Wall running (Titanfall-style: auto-attach while airborne + moving forward beside a wall, Space to wall-kick).
-	constexpr float WALLRUN_ATTACH_DIST = 16.0f;			///< Probe distance to catch a wall.
-	constexpr float WALLRUN_STICK_DIST = 22.0f;				///< Probe distance to stay glued along corners/seams.
+	// Wall running & wall-stall (A/D into any vertical wall or W alongside it, Space to wall-kick).
+	constexpr float WALLRUN_ATTACH_DIST = 24.0f;			///< Probe distance to catch a wall.
+	constexpr float WALLRUN_STICK_DIST = 28.0f;				///< Probe distance to stay glued along corners/seams.
 	constexpr float WALLRUN_MIN_FLOOR_CLEARANCE = 6.0f;		///< Must be at least this far above the floor to attach.
 	constexpr float WALLRUN_MAX_NORMAL_Z = 0.2f;			///< Max vertical normal component (nearly vertical walls only).
-	constexpr float WALLRUN_MIN_SPEED_FRACTION = 0.55f;		///< Min horizontal speed fraction of run speed to attach.
-	constexpr float WALLRUN_MAX_FALL_ATTACH = -420.0f;		///< Don't catch walls if plummeting faster than this.
+	constexpr float WALLRUN_MIN_SPEED_FRACTION = 0.45f;		///< Min horizontal speed fraction when attaching via W only.
+	constexpr float WALLRUN_MAX_FALL_ATTACH = -500.0f;		///< Don't catch walls if plummeting faster than this.
+	constexpr float WALLRUN_LOOK_AWAY_DOT = 0.62f;			///< Lose traction when looking further away from wall than this.
+	constexpr float WALLRUN_STALL_MIN_SPEED = 75.0f;		///< Below this speed along the wall counts as stalling.
+	constexpr float WALLRUN_MAX_STALL_TIME = 0.8f;			///< Max seconds stalled on a wall before losing traction.
 	constexpr float WALLRUN_SPEED_BOOST = 1.25f;			///< Horizontal run speed multiplier along a wall.
 	constexpr float WALLRUN_MAX_SPEED_FRACTION = 1.65f;		///< Speed cap when chaining wall kicks.
 	constexpr float WALLRUN_MAX_DURATION = 2.5f;			///< Max seconds on a single wall before dropping off.
