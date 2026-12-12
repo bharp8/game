@@ -512,8 +512,8 @@ namespace
 	{
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
 
-		// Midair double jump: delayed 0.5s after leaving ground/wall so mwheel bhops don't burn it,
-		// preserves exact X-Y air-strafe direction with a small speed boost, and lifts Z by 3/4 of a ground jump.
+		// Midair double jump: delayed 0.3s after leaving ground/wall so mwheel bhops don't burn it,
+		// redirects horizontal velocity toward WASD while preserving speed, and lifts Z by 3/4 of a ground jump.
 		if ( pPlayer->GetGroundEntity() == nullptr
 			&& !pPlayer->IsWallRunning()
 			&& pPlayer->IsAlive()
@@ -526,12 +526,16 @@ namespace
 			pPlayer->SetDoubleJumped( true );
 			mv->m_nOldButtons |= IN_JUMP;
 
-			const float flHorizSpeed = mv->m_vecVelocity.Length2D();
-			if ( flHorizSpeed > 1.0f )
+			// Redirect horizontal velocity toward the player's WASD wish direction while preserving speed.
+			Vector vecForward, vecRight;
+			AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
+			Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
+			vecWish.z = 0.0f;
+			if ( VectorNormalize( vecWish ) > 0.0f )
 			{
-				const float flScale = ( flHorizSpeed + HL2MPMovement::DOUBLE_JUMP_SPEED_BOOST ) / flHorizSpeed;
-				mv->m_vecVelocity.x *= flScale;
-				mv->m_vecVelocity.y *= flScale;
+				const float flSpeed = MAX( mv->m_vecVelocity.Length2D(), HL2MPMovement::GetRunSpeed( pPlayer ) );
+				mv->m_vecVelocity.x = vecWish.x * flSpeed;
+				mv->m_vecVelocity.y = vecWish.y * flSpeed;
 			}
 
 			mv->m_vecVelocity.z = MAX( 0.0f, mv->m_vecVelocity.z ) + HL2MPMovement::DOUBLE_JUMP_IMPULSE;
