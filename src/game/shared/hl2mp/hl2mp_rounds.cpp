@@ -19,6 +19,7 @@
 
 #ifndef CLIENT_DLL
 #include "hl2mp_announcer.h"
+#include "hl2mp_leadedghost.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -130,10 +131,13 @@ void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 		GetGlobalTeam( TEAM_RED )->SetScore( 0 );
 		GetGlobalTeam( TEAM_BLUE )->SetScore( 0 );
 	}
+
+	LeadedGhost_ClearAll();
 }
 
 void CHL2MPRules::EndRound( int iWinner )
 {
+	LeadedGhost_ClearAll();
 	if ( iWinner == TEAM_RED )
 		m_iRedRoundWins = m_iRedRoundWins + 1;
 	else if ( iWinner == TEAM_BLUE )

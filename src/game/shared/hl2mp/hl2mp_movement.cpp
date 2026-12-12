@@ -8,6 +8,7 @@
 
 #include "cbase.h"
 #include "hl2mp_movement.h"
+#include "hl2mp_leadedghost.h"
 #include "igamemovement.h"
 #include "in_buttons.h"
 
@@ -37,7 +38,13 @@ namespace HL2MPMovement
 float GetRunSpeed( CBasePlayer *pPlayer )
 {
 	auto *pWeapon = dynamic_cast<CWeaponHL2MPBase *>( pPlayer->GetActiveWeapon() );
-	return pWeapon ? pWeapon->GetMaxPlayerSpeed() : DEFAULT_RUN_SPEED;
+	float flSpeed = pWeapon ? pWeapon->GetMaxPlayerSpeed() : DEFAULT_RUN_SPEED;
+	if ( auto *pHL2Player = static_cast<CHL2MP_Player *>( pPlayer ) )
+	{
+		if ( pHL2Player->IsLeadedGhosted() )
+			flSpeed *= mp_leadedghost_speed_scale.GetFloat();
+	}
+	return flSpeed;
 }
 
 bool IsWalking( const CBasePlayer *pPlayer )
@@ -88,6 +95,7 @@ namespace
 		DECLARE_CLASS( CHL2MPGameMovement, CHL2GameMovement );
 
 		void PlayerMove() override;
+		bool CheckJumpButton() override;
 		void Friction() override;
 		void OnLand( float flFallVelocity ) override;
 
@@ -104,7 +112,34 @@ namespace
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
 		UpdateLean( pPlayer );
 		UpdateSlide( pPlayer );
+
+		// Mod: Leaded Ghost weights airborne players straight down and prevents upward lift.
+		if ( pPlayer->IsLeadedGhosted() && pPlayer->IsAlive() && pPlayer->GetMoveType() == MOVETYPE_WALK )
+		{
+			if ( mv->m_vecVelocity.z > 0.0f )
+				mv->m_vecVelocity.z = 0.0f;
+			if ( pPlayer->GetGroundEntity() == nullptr )
+			{
+				const float flExtraGrav = MAX( 0.0f, mp_leadedghost_gravity_scale.GetFloat() - 1.0f );
+				mv->m_vecVelocity.z -= GetCurrentGravity() * flExtraGrav * gpGlobals->frametime;
+			}
+			// Prevent lethal slam fall damage when dropped from normal jump height.
+			if ( player->m_Local.m_flFallVelocity > 500.0f )
+				player->m_Local.m_flFallVelocity = 500.0f;
+		}
+
 		BaseClass::PlayerMove();
+	}
+
+	bool CHL2MPGameMovement::CheckJumpButton()
+	{
+		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
+		if ( pPlayer->IsLeadedGhosted() )
+		{
+			mv->m_nOldButtons |= IN_JUMP;
+			return false;
+		}
+		return BaseClass::CheckJumpButton();
 	}
 
 	void CHL2MPGameMovement::UpdateLean( CHL2MP_Player *pPlayer )

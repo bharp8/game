@@ -87,6 +87,9 @@ public:
 	bool IsSliding() const { return m_bSliding; }
 	void SetSliding( bool bSliding ) { m_bSliding = bSliding; }
 	float GetSlideTiltAngle() const;
+	float GetLeadedGhostEndTime() const { return m_flLeadedGhostEndTime; }
+	void SetLeadedGhostEndTime( float flEndTime ) { m_flLeadedGhostEndTime = flEndTime; }
+	bool IsLeadedGhosted() const { return m_flLeadedGhostEndTime > gpGlobals->curtime; }
 	void UpdateSlideTilt();
 	Vector EyePosition() override;
 	void SetupBones( matrix3x4_t *pBoneToWorld, int boneMask ) override;
@@ -172,6 +175,7 @@ private:
 
 	CNetworkVar( float, m_flLeanAmount );	// Mod
 	CNetworkVar( bool, m_bSliding );		// Mod
+	CNetworkVar( float, m_flLeadedGhostEndTime );	// Mod
 	float m_flSlideTilt = 0.0f;				// Mod: 0 = upright, 1 = fully leaned back into a slide.
 
 	float m_flNextModelChangeTime;

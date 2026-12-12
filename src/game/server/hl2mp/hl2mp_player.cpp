@@ -7,6 +7,7 @@
 #include "cbase.h"
 #include "weapon_hl2mpbasehlmpcombatweapon.h"
 #include "hl2mp_player.h"
+#include "hl2mp_leadedghost.h"	// Mod
 #include "globalstate.h"
 #include "game.h"
 #include "gamerules.h"
@@ -100,6 +101,7 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	// Mod: leaning and sliding. Full precision so the client's prediction matches exactly.
 	SendPropFloat( SENDINFO( m_flLeanAmount ), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO( m_bSliding ) ),
+	SendPropTime( SENDINFO( m_flLeadedGhostEndTime ) ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseFlex", "m_viewtarget" ),
@@ -378,6 +380,7 @@ void CHL2MP_Player::Spawn(void)
 	SetPlayerUnderwater(false);
 
 	m_bReady = false;
+	LeadedGhost_OnPlayerSpawn( this );	// Mod: persist active Leaded Ghost weight across respawn
 }
 
 bool CHL2MP_Player::ValidatePlayerModel( const char *pModel )

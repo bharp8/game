@@ -60,12 +60,14 @@ IMPLEMENT_CLIENTCLASS_DT(C_HL2MP_Player, DT_HL2MP_Player, CHL2MP_Player)
 	// Mod: leaning and sliding.
 	RecvPropFloat( RECVINFO( m_flLeanAmount ) ),
 	RecvPropBool( RECVINFO( m_bSliding ) ),
+	RecvPropFloat( RECVINFO( m_flLeadedGhostEndTime ) ),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_HL2MP_Player )
 	DEFINE_PRED_FIELD( m_fIsWalking, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_flLeanAmount, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_bSliding, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),		// Mod
+	DEFINE_PRED_FIELD( m_flLeadedGhostEndTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 
 	// misyl: Ammo is server side entities in HL2MP. Not catastrophic to error about.
 	// Just let the server stomp all over us.

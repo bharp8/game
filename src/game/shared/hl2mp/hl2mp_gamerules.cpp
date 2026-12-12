@@ -36,6 +36,7 @@
 	#include "hl2mp_fps_leaderboard.h"
 	#include "hl2mp_duel.h"
 	#include "hl2mp_announcer.h"
+	#include "hl2mp_leadedghost.h"	// Mod
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -880,6 +881,7 @@ void CHL2MPRules::Precache( void )
 	CBaseEntity::PrecacheScriptSound( "AlyxEmp.Charge" );
 #ifdef GAME_DLL
 	Announcer_Precache();	// Mod
+	LeadedGhost_Precache();	// Mod
 #endif
 }
 

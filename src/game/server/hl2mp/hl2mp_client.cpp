@@ -16,6 +16,7 @@
 #include "cbase.h"
 #include "hl2mp_player.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_leadedghost.h"	// Mod
 #include "gamerules.h"
 #include "teamplay_gamerules.h"
 #include "entitylist.h"
@@ -62,6 +63,8 @@ void FinishClientPutInServer( CHL2MP_Player *pPlayer )
 	{
 		ClientPrint( pPlayer, HUD_PRINTTALK, "You are on team %s1\n", pPlayer->GetTeam()->GetName() );
 	}
+
+	LeadedGhost_ClientActive( pPlayer );	// Mod
 
 	const ConVar *hostname = cvar->FindVar( "hostname" );
 	const char *title = (hostname) ? hostname->GetString() : "MESSAGE OF THE DAY";

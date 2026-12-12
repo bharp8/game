@@ -126,6 +126,9 @@ public:
 	void SetSliding( bool bSliding ) { m_bSliding = bSliding; }
 	float GetSlideTiltAngle() const;
 	void UpdateSlideTilt();
+	float GetLeadedGhostEndTime() const { return m_flLeadedGhostEndTime; }
+	void SetLeadedGhostEndTime( float flEndTime ) { m_flLeadedGhostEndTime = flEndTime; }
+	bool IsLeadedGhosted() const { return m_flLeadedGhostEndTime > gpGlobals->curtime; }
 	Vector EyePosition() override;
 
 	virtual void PostThink( void );
@@ -175,6 +178,7 @@ private:
 	// Mod: leaning and sliding.
 	float m_flLeanAmount = 0.0f;
 	bool m_bSliding = false;
+	float m_flLeadedGhostEndTime = 0.0f;
 	QAngle m_angLeanRender;		// Render angles with the lean's roll added.
 	float m_flSlideCameraRoll = 0.0f;
 	float m_flSlideTilt = 0.0f;	// 0 = upright, 1 = fully leaned back into a slide.
