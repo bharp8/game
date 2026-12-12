@@ -61,6 +61,7 @@ IMPLEMENT_CLIENTCLASS_DT(C_HL2MP_Player, DT_HL2MP_Player, CHL2MP_Player)
 	RecvPropFloat( RECVINFO( m_flLeanAmount ) ),
 	RecvPropBool( RECVINFO( m_bSliding ) ),
 	RecvPropBool( RECVINFO( m_bWallRunning ) ),
+	RecvPropBool( RECVINFO( m_bDoubleJumped ) ),
 	RecvPropVector( RECVINFO( m_vecWallRunNormal ) ),
 	RecvPropFloat( RECVINFO( m_flWallRunTime ) ),
 	RecvPropFloat( RECVINFO( m_flWallRunCooldown ) ),
@@ -71,6 +72,7 @@ BEGIN_PREDICTION_DATA( C_HL2MP_Player )
 	DEFINE_PRED_FIELD( m_flLeanAmount, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_bSliding, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),		// Mod
 	DEFINE_PRED_FIELD( m_bWallRunning, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),	// Mod
+	DEFINE_PRED_FIELD( m_bDoubleJumped, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_vecWallRunNormal, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_flWallRunTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod
 	DEFINE_PRED_FIELD( m_flWallRunCooldown, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),	// Mod

@@ -31,6 +31,9 @@ namespace HL2MPMovement
 	/// Upward jump velocity: sqrt( 2 * 800 * 57 ), the CS:S jump (57 units at 800 gravity).
 	constexpr float JUMP_IMPULSE = 301.993377f;
 
+	/// Upward velocity for the midair double jump (refreshed on ground or wall run).
+	constexpr float DOUBLE_JUMP_IMPULSE = 301.993377f;
+
 	/// Run speed for the player's active weapon.
 	float GetRunSpeed( CBasePlayer *pPlayer );
 

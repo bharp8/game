@@ -99,6 +99,8 @@ public:
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
 	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
 	float GetWallRunBodyTiltAngle() const;
+	bool HasDoubleJumped() const { return m_bDoubleJumped; }
+	void SetDoubleJumped( bool bDoubleJumped ) { m_bDoubleJumped = bDoubleJumped; }
 	Vector EyePosition() override;
 	void SetupBones( matrix3x4_t *pBoneToWorld, int boneMask ) override;
 	virtual void Weapon_Drop( CBaseCombatWeapon *pWeapon, const Vector *pvecTarget = NULL, const Vector *pVelocity = NULL );
@@ -184,6 +186,7 @@ private:
 	CNetworkVar( float, m_flLeanAmount );	// Mod
 	CNetworkVar( bool, m_bSliding );		// Mod
 	CNetworkVar( bool, m_bWallRunning );	// Mod
+	CNetworkVar( bool, m_bDoubleJumped );	// Mod
 	CNetworkVector( m_vecWallRunNormal );	// Mod
 	CNetworkVar( float, m_flWallRunTime );	// Mod
 	CNetworkVar( float, m_flWallRunCooldown );	// Mod

@@ -89,6 +89,7 @@ namespace
 
 		void PlayerMove() override;
 		void FullWalkMove() override;
+		bool CheckJumpButton() override;
 		void Friction() override;
 		void OnLand( float flFallVelocity ) override;
 
@@ -180,6 +181,7 @@ namespace
 		if ( pPlayer->IsWallRunning() )
 			StopWallRun( pPlayer, 0.0f );
 		pPlayer->SetWallRunCooldown( 0.0f );
+		pPlayer->SetDoubleJumped( false );
 
 		if ( !pPlayer->IsSliding() && ( mv->m_nButtons & IN_DUCK ) )
 			TryStartSlide( pPlayer );
@@ -282,6 +284,7 @@ namespace
 		pPlayer->SetWallRunNormal( vecNormal );
 		pPlayer->SetWallRunTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
+		pPlayer->SetDoubleJumped( false );
 		player->m_Local.m_flFallVelocity = 0.0f;
 
 		Vector vecOrigin = mv->GetAbsOrigin();
@@ -415,9 +418,52 @@ namespace
 		return true;
 	}
 
+	bool CHL2MPGameMovement::CheckJumpButton()
+	{
+		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
+
+		// Midair double jump (Titanfall-style: refreshed by touching ground or catching a wall run).
+		if ( pPlayer->GetGroundEntity() == nullptr
+			&& !pPlayer->IsWallRunning()
+			&& pPlayer->IsAlive()
+			&& pPlayer->GetMoveType() == MOVETYPE_WALK
+			&& pPlayer->GetWaterLevel() < WL_Waist
+			&& !pPlayer->HasDoubleJumped()
+			&& !( mv->m_nOldButtons & IN_JUMP ) )
+		{
+			pPlayer->SetDoubleJumped( true );
+			mv->m_nOldButtons |= IN_JUMP;
+
+			// Redirect horizontal velocity toward the player's WASD wish direction while preserving speed.
+			Vector vecForward, vecRight;
+			AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
+			Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
+			vecWish.z = 0.0f;
+			if ( VectorNormalize( vecWish ) > 0.0f )
+			{
+				const float flSpeed = MAX( mv->m_vecVelocity.Length2D(), HL2MPMovement::GetRunSpeed( pPlayer ) );
+				mv->m_vecVelocity.x = vecWish.x * flSpeed;
+				mv->m_vecVelocity.y = vecWish.y * flSpeed;
+			}
+
+			mv->m_vecVelocity.z = HL2MPMovement::DOUBLE_JUMP_IMPULSE;
+			player->m_Local.m_flFallVelocity = 0.0f;
+			player->SetAnimation( PLAYER_JUMP );
+
+			Vector vecOrigin = mv->GetAbsOrigin();
+			pPlayer->PlayStepSound( vecOrigin, nullptr, 0.8f, true );
+			return true;
+		}
+
+		return BaseClass::CheckJumpButton();
+	}
+
 	void CHL2MPGameMovement::FullWalkMove()
 	{
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
+
+		if ( pPlayer->GetGroundEntity() != nullptr )
+			pPlayer->SetDoubleJumped( false );
 
 		if ( !pPlayer->IsWallRunning() )
 			TryStartWallRun( pPlayer );

@@ -137,6 +137,8 @@ public:
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
 	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
 	float GetWallRunBodyTiltAngle() const;
+	bool HasDoubleJumped() const { return m_bDoubleJumped; }
+	void SetDoubleJumped( bool bDoubleJumped ) { m_bDoubleJumped = bDoubleJumped; }
 	Vector EyePosition() override;
 
 	virtual void PostThink( void );
@@ -187,6 +189,7 @@ private:
 	float m_flLeanAmount = 0.0f;
 	bool m_bSliding = false;
 	bool m_bWallRunning = false;
+	bool m_bDoubleJumped = false;
 	Vector m_vecWallRunNormal = vec3_origin;
 	float m_flWallRunTime = 0.0f;
 	float m_flWallRunCooldown = 0.0f;
