@@ -17,6 +17,7 @@
 #include "ammodef.h"
 #include "weapon_parse.h"
 #include "nav_mesh.h"
+#include "hl2mp_psychosis.h"
 
 #include <algorithm>
 #include <string>
@@ -371,6 +372,75 @@ void CLuckyBox::BoxTouch( CBaseEntity *pOther )
 		return;
 
 	g_LuckyBoxSystem.OnBoxPickedUp();
+	SetTouch( nullptr );
+	UTIL_Remove( this );
+}
+
+//-----------------------------------------------------------------------------
+// Mimic Lucky Box (item_mimicbox): placed by a player via weapon_mimicbox.
+// Looks nearly identical to a real Lucky Box with a subtle green tint; arms
+// after 2 seconds and inflicts Psychosis on whoever opens it.
+//-----------------------------------------------------------------------------
+class CMimicBox : public CBaseAnimating
+{
+	DECLARE_CLASS( CMimicBox, CBaseAnimating );
+	DECLARE_DATADESC();
+
+public:
+	void Precache() override;
+	void Spawn() override;
+
+private:
+	void BoxTouch( CBaseEntity *pOther );
+
+	float m_flArmTime = 0.0f;
+};
+
+LINK_ENTITY_TO_CLASS( item_mimicbox, CMimicBox );
+PRECACHE_REGISTER( item_mimicbox );
+
+BEGIN_DATADESC( CMimicBox )
+	DEFINE_ENTITYFUNC( BoxTouch ),
+END_DATADESC()
+
+void CMimicBox::Precache()
+{
+	PrecacheModel( BOX_MODEL );
+	UTIL_PrecacheOther( "npc_psychosis" );
+}
+
+void CMimicBox::Spawn()
+{
+	Precache();
+	SetModel( BOX_MODEL );
+
+	// Subtle tell: slight green tint noticeable up close.
+	SetRenderColor( 185, 255, 185 );
+
+	SetAbsOrigin( GetAbsOrigin() + Vector( 0, 0, FLOAT_HEIGHT ) );
+	SetMoveType( MOVETYPE_NOCLIP );
+	SetLocalAngularVelocity( QAngle( 0, SPIN_SPEED, 0 ) );
+
+	SetSolid( SOLID_BBOX );
+	AddSolidFlags( FSOLID_NOT_SOLID | FSOLID_TRIGGER );
+	CollisionProp()->UseTriggerBounds( true, PICKUP_BLOAT );
+
+	m_flArmTime = gpGlobals->curtime + 2.0f;
+	SetTouch( &CMimicBox::BoxTouch );
+}
+
+void CMimicBox::BoxTouch( CBaseEntity *pOther )
+{
+	if ( gpGlobals->curtime < m_flArmTime )
+		return;
+
+	CBasePlayer *pPlayer = ToBasePlayer( pOther );
+	if ( !pPlayer || !pPlayer->IsAlive() || IsMarkedForDeletion() )
+		return;
+
+	Psychosis_Inflict( pPlayer, 1.0f );
+	ClientPrint( pPlayer, HUD_PRINTCENTER, "It was a mimic!" );
+
 	SetTouch( nullptr );
 	UTIL_Remove( this );
 }
