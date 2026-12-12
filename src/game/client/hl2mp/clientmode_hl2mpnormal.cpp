@@ -21,6 +21,7 @@
 #include "c_rhythm_minigame.h"
 #include "hl2mp_fps_leaderboard.h"	// Mod
 #include "hl2mp_pause.h"			// Mod
+#include "hl2mp_book.h"				// Mod
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -147,6 +148,9 @@ int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *
 		}
 	}
 
+	if ( !engine->Con_IsVisible() && FieldGuide_IsOpen() )
+		return FieldGuide_KeyInput( down, keynum, pszCurrentBinding );
+
 	if ( !engine->Con_IsVisible() && Rhythm::IsMinigameActive() )
 	{
 		const int result = Rhythm::MinigameKeyInput( down, keynum, pszCurrentBinding );
@@ -162,7 +166,7 @@ int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *
 //-----------------------------------------------------------------------------
 void ClientModeHL2MPNormal::OverrideMouseInput( float *x, float *y )
 {
-	if ( Rhythm::IsMinigameTakingOverInput() )
+	if ( Rhythm::IsMinigameTakingOverInput() || FieldGuide_IsOpen() )
 	{
 		*x = 0.0f;
 		*y = 0.0f;

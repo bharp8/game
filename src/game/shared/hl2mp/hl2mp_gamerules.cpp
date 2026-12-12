@@ -38,6 +38,7 @@
 	#include "hl2mp_swap.h"
 	#include "hl2mp_announcer.h"
 	#include "hl2mp_pause.h"
+	#include "hl2mp_book.h"
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -390,6 +391,7 @@ void CHL2MPRules::GoToIntermission( void )
 		return;
 
 	MatchPause_OnRoundEnd();	// Mod
+	FieldGuide_CloseAll( false );	// Mod
 	g_fGameOver = true;
 
 	m_flIntermissionEndTime = gpGlobals->curtime + mp_chattime.GetInt();
@@ -653,6 +655,7 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 	Announcer_PlayerLeft( pPlayer );	// Mod
 	MatchPause_ClientDisconnected( pPlayer );	// Mod
 	SwapMirror_ClientDisconnected( pPlayer );	// Mod
+	FieldGuide_Close( pPlayer, false );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -960,6 +963,10 @@ bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 
 	// Mod: Deadlock-style match pause (P key / match_pause).
 	if ( MatchPause_ClientCommand( ToBasePlayer( pEdict ), args ) )
+		return true;
+
+	// Mod: closing the Field Guide book unfreezes the reader.
+	if ( FieldGuide_ClientCommand( ToBasePlayer( pEdict ), args ) )
 		return true;
 
 	if( BaseClass::ClientCommand( pEdict, args ) )

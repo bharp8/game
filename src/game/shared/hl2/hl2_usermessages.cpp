@@ -59,6 +59,7 @@ void RegisterUserMessages( void )
 	usermessages->Register( "TeamPoints", -1 );		// Mod: a team's score changed (popup), see hl2mp_rounds.h
 	usermessages->Register( "MatchPause", -1 );		// Mod: Deadlock-style match pause state, see hl2mp_pause.h
 	usermessages->Register( "MatchPauseMsg", -1 );	// Mod: pause lock/denial feedback toast
+	usermessages->Register( "FieldGuide", 1 );		// Mod: open/close the Field Guide book, see hl2mp_book.h
 
 #ifndef _X360
 	// NVNT register haptic user messages
