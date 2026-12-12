@@ -32,6 +32,10 @@
 #include "tf_gamerules.h"
 #endif
 
+#if defined( HL2MP )
+#include "hl2mp_pause.h"	// Mod
+#endif
+
 using namespace vgui;
 
 void MP3Player_Create( vgui::VPANEL parent );
@@ -267,6 +271,11 @@ void VGui_PreRender()
 		loadingdisc->SetLoadingVisible( engine->IsDrawingLoadingImage() && !engine->IsPlayingDemo() );
 		
 		bool bShowPausedImage = !enginevgui->IsGameUIVisible() && cl_showpausedimage.GetBool() && engine->IsPaused() && !engine->IsTakingScreenshot() && !engine->IsPlayingDemo();
+#if defined( HL2MP )
+		// Mod: our HudMatchPause overlay replaces the stock HL2 "PAUSED" plaque during match pauses.
+		if ( MatchPause_IsActive() )
+			bShowPausedImage = false;
+#endif
 #if !defined( TF_CLIENT_DLL )
 		loadingdisc->SetPausedVisible( bShowPausedImage, engine->GetPausedExpireTime()  );
 #else

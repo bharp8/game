@@ -16,6 +16,7 @@
 #include "cbase.h"
 #include "hl2mp_player.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_pause.h"	// Mod
 #include "gamerules.h"
 #include "teamplay_gamerules.h"
 #include "entitylist.h"
@@ -75,6 +76,8 @@ void FinishClientPutInServer( CHL2MP_Player *pPlayer )
 	pPlayer->ShowViewPortPanel( PANEL_INFO, true, data );
 
 	data->deleteThis();
+
+	MatchPause_ClientActive( pPlayer );	// Mod: sync pause state to late joiners
 }
 
 /*
