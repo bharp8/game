@@ -98,6 +98,10 @@ public:
 	void SetWallRunStallTime( float flTime ) { m_flWallRunStallTime = flTime; }
 	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
 	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
+	float GetWallRunAirPeakSpeed() const { return m_flWallRunAirPeakSpeed; }
+	void SetWallRunAirPeakSpeed( float flSpeed ) { m_flWallRunAirPeakSpeed = flSpeed; }
+	float GetWallRunAirPeakTime() const { return m_flWallRunAirPeakTime; }
+	void SetWallRunAirPeakTime( float flTime ) { m_flWallRunAirPeakTime = flTime; }
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
 	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
 	float GetWallRunBodyTiltAngle() const;
@@ -196,6 +200,8 @@ private:
 	CNetworkVar( float, m_flWallRunTime );	// Mod
 	CNetworkVar( float, m_flWallRunStallTime );	// Mod
 	CNetworkVar( float, m_flWallRunCooldown );	// Mod
+	CNetworkVar( float, m_flWallRunAirPeakSpeed );	// Mod
+	CNetworkVar( float, m_flWallRunAirPeakTime );	// Mod
 	float m_flWallRunStepDist = 0.0f;		// Mod
 	float m_flSlideTilt = 0.0f;				// Mod: 0 = upright, 1 = fully leaned back into a slide.
 	float m_flWallRunBodyTilt = 0.0f;		// Mod: -1..1 body roll away from the wall.
