@@ -563,6 +563,7 @@ void CHL2MP_Player::SetPlayerModel( void )
 
 	SetModel( szModelName );
 	SetupPlayerSoundsByModel( szModelName );
+	SetRenderColor( 255, 255, 255 );	// Mod: clear any Red/Blue team tint in FFA
 
 	m_flNextModelChangeTime = gpGlobals->curtime + MODEL_CHANGE_INTERVAL;
 }

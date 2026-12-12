@@ -55,14 +55,12 @@ namespace
 				{
 					"MATCH RULES & SCORING",
 					{
-						{ "Red vs. Blue (Best of 3)",
-						  "First team to reach the score limit (default 3000 pts) or lead when the 10-minute timer expires wins the round. Win 2 rounds to win the match." },
-						{ "Kills & Cain Tax",
-						  "Killing an enemy scores +100 points. Friendly fire is ON by default: killing a teammate deducts -100 points as CAIN TAX." },
+						{ "Gamemodes (gamemode <tdm|ffa|hardpoint>)",
+						  "TDM (0): Red vs Blue best-of-3 (3000 pts, +100/kill, -100 Cain Tax). Free For All (1): Solo match to 2000 pts (+100/kill + individual bonuses). Hardpoint (2): Best-of-3 rotating CS:S bombsites every 60s (+25/s uncontested hold; no enemy kill bonus)." },
 						{ "FPS Leaderboard Bonuses",
-						  "Every second, the team with the single highest-FPS human player gains +2 pts and the team with the lowest-FPS player gains +3 pts. Every human player below 60 FPS also adds +1 pt per missing frame (capped at +10/sec per player)." },
+						  "Every second, the single highest-FPS human gains +2 pts and the lowest-FPS human gains +3 pts (for their team, or themselves in FFA). Every human below 60 FPS also adds +1 pt per missing frame (capped at +10/sec)." },
 						{ "Hysteria & Flash Mob Points",
-						  "Each human teammate afflicted by Psychosis drains -1 pt/sec (HYSTERIA). Finishing a Flash Mob rhythm game deducts (100 - score%) pts, or awards bonus pts above 100%." },
+						  "Each human afflicted by Psychosis drains -1 pt/sec (HYSTERIA). Finishing a Flash Mob rhythm game deducts (100 - score%) pts, or awards bonus pts above 100%." },
 					}
 				},
 				{

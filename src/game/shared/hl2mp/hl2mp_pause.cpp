@@ -246,9 +246,18 @@ bool MatchPause_ClientCommand( CBasePlayer *pPlayer, const CCommand &args )
 		return true;
 
 	const int iTeam = pPlayer->GetTeamNumber();
-	if ( iTeam != TEAM_RED && iTeam != TEAM_BLUE )
+	const bool bTeamplay = HL2MPRules() ? HL2MPRules()->IsTeamplay() : true;
+	if ( bTeamplay )
 	{
-		SendFeedback( pPlayer, "Join Red or Blue to pause the match." );
+		if ( iTeam != TEAM_RED && iTeam != TEAM_BLUE )
+		{
+			SendFeedback( pPlayer, "Join Red or Blue to pause the match." );
+			return true;
+		}
+	}
+	else if ( iTeam == TEAM_SPECTATOR )
+	{
+		SendFeedback( pPlayer, "Spectators cannot pause the match." );
 		return true;
 	}
 
@@ -286,15 +295,30 @@ bool MatchPause_ClientCommand( CBasePlayer *pPlayer, const CCommand &args )
 		}
 
 		const int iTeamLimit = mp_pause_limit_team.GetInt();
-		if ( TeamPausesUsed( iTeam ) >= iTeamLimit )
+		if ( bTeamplay )
 		{
-			SendFeedback( pPlayer, "Your team has no pauses remaining this match." );
-			return true;
+			if ( TeamPausesUsed( iTeam ) >= iTeamLimit )
+			{
+				SendFeedback( pPlayer, "Your team has no pauses remaining this match." );
+				return true;
+			}
+		}
+		else
+		{
+			const int iLobbyLimit = iTeamLimit * 2;
+			if ( ( s_iRedPausesUsed + s_iBluePausesUsed ) >= iLobbyLimit )
+			{
+				SendFeedback( pPlayer, "No pauses remaining for this match." );
+				return true;
+			}
 		}
 
 		// Consume charges and enter Paused state immediately.
 		++s_playerPausesUsed[GetPlayerPauseKey( pPlayer )];
-		++TeamPausesUsed( iTeam );
+		if ( bTeamplay )
+			++TeamPausesUsed( iTeam );
+		else
+			++s_iRedPausesUsed;
 
 		s_iCallerEntIndex = pPlayer->entindex();
 		s_iCallerUserID = pPlayer->GetUserID();
@@ -309,12 +333,23 @@ bool MatchPause_ClientCommand( CBasePlayer *pPlayer, const CCommand &args )
 		engine->SetPausedForced( true, -1.0f );
 		BroadcastPauseState();
 
-		const int iTeamLeft = MAX( 0, iTeamLimit - TeamPausesUsed( iTeam ) );
-		UTIL_ClientPrintAll( HUD_PRINTTALK, "[Pause] %s1 paused the match (%s2 team: %s3 %s4 left).\n",
-			pPlayer->GetPlayerName(),
-			iTeam == TEAM_RED ? "Red" : "Blue",
-			CFmtStr( "%d", iTeamLeft ).Access(),
-			iTeamLeft == 1 ? "pause" : "pauses" );
+		if ( bTeamplay )
+		{
+			const int iTeamLeft = MAX( 0, iTeamLimit - TeamPausesUsed( iTeam ) );
+			UTIL_ClientPrintAll( HUD_PRINTTALK, "[Pause] %s1 paused the match (%s2 team: %s3 %s4 left).\n",
+				pPlayer->GetPlayerName(),
+				iTeam == TEAM_RED ? "Red" : "Blue",
+				CFmtStr( "%d", iTeamLeft ).Access(),
+				iTeamLeft == 1 ? "pause" : "pauses" );
+		}
+		else
+		{
+			const int iLobbyLeft = MAX( 0, iTeamLimit * 2 - ( s_iRedPausesUsed + s_iBluePausesUsed ) );
+			UTIL_ClientPrintAll( HUD_PRINTTALK, "[Pause] %s1 paused the match (%s2 %s3 left in lobby).\n",
+				pPlayer->GetPlayerName(),
+				CFmtStr( "%d", iLobbyLeft ).Access(),
+				iLobbyLeft == 1 ? "pause" : "pauses" );
+		}
 		return true;
 	}
 

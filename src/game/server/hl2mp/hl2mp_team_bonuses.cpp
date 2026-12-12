@@ -15,6 +15,7 @@
 
 #include "cbase.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_gamemodes.h"
 #include "hl2mp_fps_leaderboard.h"
 #include "hl2mp_psychosis.h"
 
@@ -89,8 +90,85 @@ namespace
 		}
 
 	private:
+		static void AwardFFAPoints()
+		{
+			int iFastestFPS = -1;
+			CBasePlayer *pFastest = nullptr;
+			bool bFastestTied = false;
+
+			int iSlowestFPS = -1;
+			CBasePlayer *pSlowest = nullptr;
+			bool bSlowestTied = false;
+
+			std::array<int, MAX_PLAYERS + 1> fpsPoints{};
+			std::array<bool, MAX_PLAYERS + 1> inPsychosis{};
+
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+			{
+				CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+				if ( !pPlayer || !pPlayer->IsConnected() || pPlayer->GetTeamNumber() == TEAM_SPECTATOR )
+					continue;
+				if ( pPlayer->IsFakeClient() )
+					continue;
+
+				if ( Psychosis_IsAffected( pPlayer ) )
+					inPsychosis[i] = true;
+
+				const int iFPS = FPSLeaderboard_GetFPS( pPlayer );
+				if ( iFPS < 0 )
+					continue;
+
+				if ( !pFastest || iFPS > iFastestFPS )
+				{
+					iFastestFPS = iFPS;
+					pFastest = pPlayer;
+					bFastestTied = false;
+				}
+				else if ( iFPS == iFastestFPS )
+				{
+					bFastestTied = true;
+				}
+
+				if ( !pSlowest || iFPS < iSlowestFPS )
+				{
+					iSlowestFPS = iFPS;
+					pSlowest = pPlayer;
+					bSlowestTied = false;
+				}
+				else if ( iFPS == iSlowestFPS )
+				{
+					bSlowestTied = true;
+				}
+
+				fpsPoints[i] += clamp( HL2MPPoints::LOW_FPS_THRESHOLD - iFPS, 0, HL2MPPoints::LOW_FPS_MAX );
+			}
+
+			if ( pFastest && !bFastestTied )
+				fpsPoints[pFastest->entindex()] += HL2MPPoints::HIGHEST_FPS;
+			if ( pSlowest && !bSlowestTied )
+				fpsPoints[pSlowest->entindex()] += HL2MPPoints::LOWEST_FPS;
+
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+			{
+				CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+				if ( !pPlayer )
+					continue;
+
+				if ( fpsPoints[i] > 0 )
+					FFA_AddPlayerPoints( pPlayer, fpsPoints[i], "FPS" );
+				if ( inPsychosis[i] )
+					FFA_AddPlayerPoints( pPlayer, HL2MPPoints::HYSTERIA, "HYSTERIA" );
+			}
+		}
+
 		static void AwardPoints( CHL2MPRules *pRules )
 		{
+			if ( HL2MP_GetGameMode() == GameMode::FFA )
+			{
+				AwardFFAPoints();
+				return;
+			}
+
 			Extreme fastest;
 			Extreme slowest;
 			std::array<int, TEAM_RED + 1> fpsPoints{};
