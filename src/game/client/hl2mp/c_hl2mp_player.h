@@ -139,6 +139,8 @@ public:
 	float GetWallRunBodyTiltAngle() const;
 	bool HasDoubleJumped() const { return m_bDoubleJumped; }
 	void SetDoubleJumped( bool bDoubleJumped ) { m_bDoubleJumped = bDoubleJumped; }
+	float GetDoubleJumpReadyTime() const { return m_flDoubleJumpReadyTime; }
+	void SetDoubleJumpReadyTime( float flTime ) { m_flDoubleJumpReadyTime = flTime; }
 	float GetLeadedGhostEndTime() const { return m_flLeadedGhostEndTime; }
 	void SetLeadedGhostEndTime( float flEndTime ) { m_flLeadedGhostEndTime = flEndTime; }
 	bool IsLeadedGhosted() const { return m_flLeadedGhostEndTime > gpGlobals->curtime; }
@@ -193,6 +195,7 @@ private:
 	bool m_bSliding = false;
 	bool m_bWallRunning = false;
 	bool m_bDoubleJumped = false;
+	float m_flDoubleJumpReadyTime = 0.0f;
 	Vector m_vecWallRunNormal = vec3_origin;
 	float m_flWallRunTime = 0.0f;
 	float m_flWallRunCooldown = 0.0f;

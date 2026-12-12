@@ -180,6 +180,7 @@ namespace
 			StopWallRun( pPlayer, 0.0f );
 		pPlayer->SetWallRunCooldown( 0.0f );
 		pPlayer->SetDoubleJumped( false );
+		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
 
 		if ( !pPlayer->IsSliding() && ( mv->m_nButtons & IN_DUCK ) )
 			TryStartSlide( pPlayer );
@@ -218,6 +219,7 @@ namespace
 		pPlayer->SetWallRunning( false );
 		pPlayer->SetWallRunTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
+		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
 		if ( flCooldown > 0.0f )
 			pPlayer->SetWallRunCooldown( gpGlobals->curtime + flCooldown );
 	}
@@ -284,6 +286,7 @@ namespace
 		pPlayer->SetWallRunTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
 		pPlayer->SetDoubleJumped( false );
+		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
 		player->m_Local.m_flFallVelocity = 0.0f;
 
 		Vector vecOrigin = mv->GetAbsOrigin();
@@ -427,31 +430,29 @@ namespace
 			return false;
 		}
 
-		// Midair double jump (Titanfall-style: refreshed by touching ground or catching a wall run).
+		// Midair double jump: delayed 0.5s after leaving ground/wall so mwheel bhops don't burn it,
+		// preserves exact X-Y air-strafe direction with a small speed boost, and lifts Z by 3/4 of a ground jump.
 		if ( pPlayer->GetGroundEntity() == nullptr
 			&& !pPlayer->IsWallRunning()
 			&& pPlayer->IsAlive()
 			&& pPlayer->GetMoveType() == MOVETYPE_WALK
 			&& pPlayer->GetWaterLevel() < WL_Waist
 			&& !pPlayer->HasDoubleJumped()
+			&& gpGlobals->curtime >= pPlayer->GetDoubleJumpReadyTime()
 			&& !( mv->m_nOldButtons & IN_JUMP ) )
 		{
 			pPlayer->SetDoubleJumped( true );
 			mv->m_nOldButtons |= IN_JUMP;
 
-			// Redirect horizontal velocity toward the player's WASD wish direction while preserving speed.
-			Vector vecForward, vecRight;
-			AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
-			Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
-			vecWish.z = 0.0f;
-			if ( VectorNormalize( vecWish ) > 0.0f )
+			const float flHorizSpeed = mv->m_vecVelocity.Length2D();
+			if ( flHorizSpeed > 1.0f )
 			{
-				const float flSpeed = MAX( mv->m_vecVelocity.Length2D(), HL2MPMovement::GetRunSpeed( pPlayer ) );
-				mv->m_vecVelocity.x = vecWish.x * flSpeed;
-				mv->m_vecVelocity.y = vecWish.y * flSpeed;
+				const float flScale = ( flHorizSpeed + HL2MPMovement::DOUBLE_JUMP_SPEED_BOOST ) / flHorizSpeed;
+				mv->m_vecVelocity.x *= flScale;
+				mv->m_vecVelocity.y *= flScale;
 			}
 
-			mv->m_vecVelocity.z = HL2MPMovement::DOUBLE_JUMP_IMPULSE;
+			mv->m_vecVelocity.z = MAX( 0.0f, mv->m_vecVelocity.z ) + HL2MPMovement::DOUBLE_JUMP_IMPULSE;
 			player->m_Local.m_flFallVelocity = 0.0f;
 			player->SetAnimation( PLAYER_JUMP );
 
@@ -468,7 +469,10 @@ namespace
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
 
 		if ( pPlayer->GetGroundEntity() != nullptr )
+		{
 			pPlayer->SetDoubleJumped( false );
+			pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
+		}
 
 		if ( !pPlayer->IsWallRunning() )
 			TryStartWallRun( pPlayer );
