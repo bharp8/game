@@ -105,6 +105,8 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	SendPropFloat( SENDINFO( m_flWallRunTime ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flWallRunStallTime ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flWallRunCooldown ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunAirPeakSpeed ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunAirPeakTime ), 0, SPROP_NOSCALE ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseFlex", "m_viewtarget" ),
@@ -345,6 +347,8 @@ void CHL2MP_Player::Spawn(void)
 	m_flWallRunTime = 0.0f;
 	m_flWallRunStallTime = 0.0f;
 	m_flWallRunCooldown = 0.0f;
+	m_flWallRunAirPeakSpeed = 0.0f;
+	m_flWallRunAirPeakTime = 0.0f;
 	m_flWallRunStepDist = 0.0f;
 	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
@@ -1334,6 +1338,8 @@ void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 	m_flWallRunTime = 0.0f;
 	m_flWallRunStallTime = 0.0f;
 	m_flWallRunCooldown = 0.0f;
+	m_flWallRunAirPeakSpeed = 0.0f;
+	m_flWallRunAirPeakTime = 0.0f;
 	m_flWallRunStepDist = 0.0f;
 	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );

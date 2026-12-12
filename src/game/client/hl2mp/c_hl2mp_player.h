@@ -136,6 +136,10 @@ public:
 	void SetWallRunStallTime( float flTime ) { m_flWallRunStallTime = flTime; }
 	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
 	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
+	float GetWallRunAirPeakSpeed() const { return m_flWallRunAirPeakSpeed; }
+	void SetWallRunAirPeakSpeed( float flSpeed ) { m_flWallRunAirPeakSpeed = flSpeed; }
+	float GetWallRunAirPeakTime() const { return m_flWallRunAirPeakTime; }
+	void SetWallRunAirPeakTime( float flTime ) { m_flWallRunAirPeakTime = flTime; }
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
 	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
 	float GetWallRunBodyTiltAngle() const;
@@ -193,6 +197,8 @@ private:
 	float m_flWallRunTime = 0.0f;
 	float m_flWallRunStallTime = 0.0f;
 	float m_flWallRunCooldown = 0.0f;
+	float m_flWallRunAirPeakSpeed = 0.0f;
+	float m_flWallRunAirPeakTime = 0.0f;
 	float m_flWallRunStepDist = 0.0f;
 	QAngle m_angLeanRender;		// Render angles with the lean's roll added.
 	float m_flSlideCameraRoll = 0.0f;
