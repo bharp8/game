@@ -116,33 +116,8 @@ namespace
 
 	void CHL2MPGameMovement::UpdateLean( CHL2MP_Player *pPlayer )
 	{
-		float flTarget = 0.0f;
-		if ( pPlayer->IsAlive() && pPlayer->GetMoveType() == MOVETYPE_WALK && !pPlayer->IsWallRunning() )
-		{
-			const bool bLeft = ( mv->m_nButtons & IN_LEANLEFT ) != 0;
-			const bool bRight = ( mv->m_nButtons & IN_LEANRIGHT ) != 0;
-			if ( bLeft != bRight )
-				flTarget = bRight ? 1.0f : -1.0f;
-		}
-
-		float flLean = Approach( flTarget, pPlayer->GetLeanAmount(), gpGlobals->frametime / HL2MPMovement::LEAN_TIME );
-		if ( flLean != 0.0f )
-		{
-			// Walls stop the lean so the camera can't poke through them.
-			const float flYaw = mv->m_vecViewAngles[YAW];
-			const Vector vecViewOffset = pPlayer->GetViewOffset();
-			const Vector vecEye = mv->GetAbsOrigin() + vecViewOffset;
-			const float flFullLean = ( flLean > 0.0f ? 1.0f : -1.0f ) * HL2MPMovement::LEAN_ANGLE;
-			const Vector vecLeaned = vecEye + HL2MPMovement::LeanEyeOffset( vecViewOffset, flYaw, flFullLean );
-			const Vector vecHull( LEAN_HULL, LEAN_HULL, LEAN_HULL );
-
-			trace_t tr;
-			UTIL_TraceHull( vecEye, vecLeaned, -vecHull, vecHull, MASK_PLAYERSOLID_BRUSHONLY, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
-			const float flMaxLean = tr.startsolid ? 0.0f : tr.fraction;
-			flLean = clamp( flLean, -flMaxLean, flMaxLean );
-		}
-
-		pPlayer->SetLeanAmount( flLean );
+		// Mod: leaning is disabled.
+		pPlayer->SetLeanAmount( 0.0f );
 	}
 
 	bool CanSlide( CHL2MP_Player *pPlayer )
