@@ -88,6 +88,9 @@
 #endif
 #include "tier3/tier3.h"
 #include "serverbenchmark_base.h"
+#ifdef HL2MP
+#include "hl2mp_pause.h"	// Mod
+#endif
 #include "querycache.h"
 #include "player_voice_listener.h"
 
@@ -1202,6 +1205,11 @@ void CServerGameDLL::GameFrame( bool simulating )
 	if ( g_InRestore )
 		return;
 
+#ifdef HL2MP
+	// Mod: advances wall-clock pause timers (30s caller lock, 3s resume countdown) even while paused.
+	MatchPause_FrameUpdate();
+#endif
+
 	if ( CBaseEntity::IsSimulatingOnAlternateTicks() )
 	{
 		// only run simulation on even numbered ticks
@@ -1239,7 +1247,8 @@ void CServerGameDLL::GameFrame( bool simulating )
 #endif
 
 #ifdef NEXT_BOT
-	TheNextBots().Update();
+	if ( simulating )
+		TheNextBots().Update();
 #endif
 
 	gamestatsuploader->UpdateConnection();

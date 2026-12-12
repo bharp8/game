@@ -20,6 +20,7 @@
 #include "ienginevgui.h"
 #include "c_rhythm_minigame.h"
 #include "hl2mp_fps_leaderboard.h"	// Mod
+#include "hl2mp_pause.h"			// Mod
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -133,6 +134,19 @@ void ClientModeHL2MPNormal::Init()
 //-----------------------------------------------------------------------------
 int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *pszCurrentBinding )
 {
+	// Mod: Deadlock-style match pause on P (also works if the player has an older config.cfg without a bind for P).
+	if ( !engine->Con_IsVisible() && !enginevgui->IsGameUIVisible() )
+	{
+		const bool bPauseBound = pszCurrentBinding && !Q_stricmp( pszCurrentBinding, HL2MPPause::COMMAND );
+		const bool bUnboundP = keynum == KEY_P && ( !pszCurrentBinding || !pszCurrentBinding[0] );
+		if ( bPauseBound || bUnboundP )
+		{
+			if ( down )
+				engine->ServerCmd( HL2MPPause::COMMAND );
+			return 0;
+		}
+	}
+
 	if ( !engine->Con_IsVisible() && Rhythm::IsMinigameActive() )
 	{
 		const int result = Rhythm::MinigameKeyInput( down, keynum, pszCurrentBinding );

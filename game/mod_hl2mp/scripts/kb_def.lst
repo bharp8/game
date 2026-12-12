@@ -47,6 +47,7 @@
 "F7"			"load quick"
 "F10"			"quit prompt"
 "PAUSE"			"pause"
+"p"				"match_pause"
 "ESCAPE"		"escape"
 "~"				"toggleconsole"
 "`"				"toggleconsole"

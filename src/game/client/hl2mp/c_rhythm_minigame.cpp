@@ -13,6 +13,7 @@
 #include "cbase.h"
 #include "c_rhythm_minigame.h"
 #include "rhythm_game.h"
+#include "hl2mp_pause.h"	// Mod
 
 #include "engine/IEngineSound.h"
 #include "filesystem.h"
@@ -244,6 +245,7 @@ namespace
 		void Paint() override;
 
 	private:
+		double Now() const { return m_pausedAt > 0.0 ? m_pausedAt : Plat_FloatTime(); }
 		double SongTime() const;
 		void StopMusic();
 		void ShowResults();
@@ -268,6 +270,7 @@ namespace
 
 		double m_startTime = 0.0;   ///< Plat_FloatTime() at song time 0 (the music starts at m_songOffset).
 		double m_songOffset = 0.0;  ///< Song time the music starts at, when playing a clip.
+		double m_pausedAt = 0.0;    ///< Non-zero while paused; timers shift forward on resume.
 		bool m_musicStarted = false;
 		int m_musicGuid = 0;
 
@@ -383,6 +386,7 @@ namespace
 		m_song = chosenSong;
 		m_game = std::make_unique<Game>( std::move( chart ) );
 		m_startTime = Plat_FloatTime() + LEAD_IN - m_songOffset;
+		m_pausedAt = 0.0;
 		m_musicStarted = false;
 		m_phase = Phase::Playing;
 
@@ -399,6 +403,7 @@ namespace
 	{
 		StopMusic();
 		m_game.reset();
+		m_pausedAt = 0.0;
 		m_phase = Phase::Hidden;
 		SetVisible( false );
 	}
@@ -411,7 +416,7 @@ namespace
 
 	double CRhythmPanel::SongTime() const
 	{
-		return Plat_FloatTime() - m_startTime - rhythm_audio_offset.GetFloat() / 1000.0;
+		return Now() - m_startTime - rhythm_audio_offset.GetFloat() / 1000.0;
 	}
 
 	void CRhythmPanel::StopMusic()
@@ -441,6 +446,24 @@ namespace
 
 	void CRhythmPanel::OnThink()
 	{
+		const bool bPaused = engine->IsPaused() || MatchPause_IsActive();
+		if ( bPaused )
+		{
+			if ( m_pausedAt == 0.0 )
+				m_pausedAt = Plat_FloatTime();
+			return;
+		}
+		else if ( m_pausedAt > 0.0 )
+		{
+			const double flPausedDuration = Plat_FloatTime() - m_pausedAt;
+			m_pausedAt = 0.0;
+			m_startTime += flPausedDuration;
+			if ( m_flashEndTime > 0.0 )
+				m_flashEndTime += flPausedDuration;
+			if ( m_resultsCloseTime > 0.0 )
+				m_resultsCloseTime += flPausedDuration;
+		}
+
 		if ( m_phase == Phase::Results && m_options.locked && Plat_FloatTime() >= m_resultsCloseTime )
 		{
 			Close();
@@ -506,7 +529,7 @@ namespace
 			return 0;
 		}
 
-		if ( m_phase == Phase::Playing )
+		if ( m_phase == Phase::Playing && !engine->IsPaused() && !MatchPause_IsActive() )
 		{
 			for ( int column = 0; column < NUM_COLUMNS; ++column )
 			{
@@ -537,7 +560,7 @@ namespace
 			PaintResults();
 
 		// White flash over the whole screen, fading out.
-		const double flashLeft = m_flashEndTime - Plat_FloatTime();
+		const double flashLeft = m_flashEndTime - Now();
 		if ( flashLeft > 0.0 )
 		{
 			vgui::surface()->DrawSetColor( 255, 255, 255, int( 255 * flashLeft / FLASH_IN_TIME ) );

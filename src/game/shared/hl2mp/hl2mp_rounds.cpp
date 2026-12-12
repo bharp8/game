@@ -19,6 +19,7 @@
 
 #ifndef CLIENT_DLL
 #include "hl2mp_announcer.h"
+#include "hl2mp_pause.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -112,6 +113,11 @@ void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 		m_iRoundNumber = 0;
 		m_iRedRoundWins = 0;
 		m_iBlueRoundWins = 0;
+		MatchPause_OnNewMatch();
+	}
+	else
+	{
+		MatchPause_OnRoundEnd();
 	}
 
 	m_iRoundNumber = m_iRoundNumber + 1;
@@ -134,6 +140,8 @@ void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 
 void CHL2MPRules::EndRound( int iWinner )
 {
+	MatchPause_OnRoundEnd();
+
 	if ( iWinner == TEAM_RED )
 		m_iRedRoundWins = m_iRedRoundWins + 1;
 	else if ( iWinner == TEAM_BLUE )

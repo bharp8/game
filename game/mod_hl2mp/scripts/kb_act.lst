@@ -54,6 +54,7 @@
 "+showscores"			"#Valve_Display_Scores"
 "impulse 201"			"#Valve_Spray_Logo"
 "pause"					"#Valve_Pause_Game"
+"match_pause"			"Pause / Resume match"
 "quit"					"#Valve_Quit_Game"
 "timeleft"				"Time Left in Round"
 "askconnect_accept"	"#Valve_Accept_Redirect"
