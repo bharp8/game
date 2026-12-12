@@ -27,8 +27,8 @@ class CHL2MPPortal : public CBaseEntity
 	DECLARE_NETWORKCLASS();
 
 public:
-	static constexpr float HALF_WIDTH = 28.0f;
-	static constexpr float HALF_HEIGHT = 46.0f;
+	static constexpr float HALF_WIDTH = 38.0f;
+	static constexpr float HALF_HEIGHT = 48.0f;
 
 	CHL2MPPortal();
 	~CHL2MPPortal() override;
@@ -89,6 +89,10 @@ private:
 /// Places (or moves) the player's Blue or Orange portal at the surface they are aiming at.
 /// Returns true if placement succeeded and fills vecOutHit with the impact position.
 bool HL2MPPortal_Place( CBasePlayer *pPlayer, bool bOrange, Vector &vecOutHit );
+
+/// Adds every linked portal's exit origin to the player's server-side PVS so remote
+/// players, bots, props, and grenades on the other side of portals always transmit.
+void HL2MPPortal_AddPVSForPlayer( CBasePlayer *pPlayer );
 #endif
 
 /// Shared hitscan bullet pass-through for CBaseEntity::FireBullets.

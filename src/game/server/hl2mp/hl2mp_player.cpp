@@ -31,6 +31,7 @@
 #include "hl2mp_movement.h"
 #include "hl2mp_duel.h"
 #include "hl2mp_book.h"
+#include "hl2mp_portal.h"	// Mod
 
 int g_iLastCitizenModel = 0;
 int g_iLastCombineModel = 0;
@@ -1893,4 +1894,10 @@ void CHL2MP_Player::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 		const matrix3x4_t bone = pBoneToWorld[i];
 		ConcatTransforms( tilt, bone, pBoneToWorld[i] );
 	}
+}
+
+void CHL2MP_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize )
+{
+	BaseClass::SetupVisibility( pViewEntity, pvs, pvssize );
+	HL2MPPortal_AddPVSForPlayer( this );
 }
