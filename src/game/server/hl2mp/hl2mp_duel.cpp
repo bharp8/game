@@ -43,6 +43,9 @@ namespace
 	constexpr float STEP_HEIGHT = 18.0f;
 	constexpr float WALL_THICKNESS = 16.0f;
 	constexpr float WALL_DEPTH = 256.0f;	///< How far the walls reach below the floor, for slopes and pits.
+	constexpr float STAND_DEPTH = 72.0f;	///< Depth of the spectator gallery along one arena wall.
+	constexpr float STAND_ELEVATED_MIN_HEIGHT = 192.0f;	///< Arena height needed for an elevated balcony; lower rooms use a floor gallery.
+	constexpr float STAND_ELEVATED_Z = 108.0f;	///< Elevated stand deck height above the arena floor.
 	constexpr int TOP_NAV_AREAS = 40;		///< The biggest nav areas are tried, plus as many random ones.
 	constexpr int PLACEMENT_TRIES = 16;
 
@@ -264,6 +267,7 @@ public:
 
 	void Begin( CBasePlayer *pChallenger, CBasePlayer *pTarget, const Arena &arena );
 	bool IsDuelist( const CBaseEntity *pEntity ) const;
+	void PutInStands( CBasePlayer *pPlayer, bool bSaveReturn );
 
 private:
 	enum class Stage
@@ -281,17 +285,31 @@ private:
 		std::string name;	///< Kept for the announcements, in case they leave.
 	};
 
+	struct Spectator
+	{
+		CHandle<CBasePlayer> hPlayer;
+		Vector vecReturnPos;
+		QAngle angReturn;
+		bool bHasReturnPos = false;
+	};
+
 	void DuelThink();
-	void BuildArena( const Arena &arena );
+	void BuildArena( Arena &arena );
 	bool IsAlive( int iDuelist ) const;
 	/// Ends the fight if a duelist died or left. Returns true if it did.
 	bool CheckForEnd();
 	void TimeUp();
 	void ReturnWinner();
-	/// Shows the big countdown number (0 for GO) to both duelists.
+	void ReturnSpectators();
+	/// Shows the big countdown number (0 for GO) to everyone watching and fighting.
 	void SendCountdown( int iCount );
 
 	std::array<Duelist, 2> m_duelists;
+	std::vector<Spectator> m_spectators;
+	Vector m_vecStandMins = vec3_origin;
+	Vector m_vecStandMaxs = vec3_origin;
+	Vector m_vecArenaCenter = vec3_origin;
+	bool m_bStandAlongX = true;
 	Stage m_stage = Stage::Countdown;
 	int m_iCount = COUNTDOWN;
 	float m_flFightEnd = 0.0f;
@@ -342,8 +360,9 @@ void CHonorDuel::UpdateOnRemove()
 	BaseClass::UpdateOnRemove();
 }
 
-void CHonorDuel::Begin( CBasePlayer *pChallenger, CBasePlayer *pTarget, const Arena &arena )
+void CHonorDuel::Begin( CBasePlayer *pChallenger, CBasePlayer *pTarget, const Arena &arenaIn )
 {
+	Arena arena = arenaIn;
 	CBasePlayer *pPlayers[2] = { pChallenger, pTarget };
 	for ( int i = 0; i < 2; ++i )
 	{
@@ -363,6 +382,16 @@ void CHonorDuel::Begin( CBasePlayer *pChallenger, CBasePlayer *pTarget, const Ar
 		pPlayers[i]->AddFlag( FL_FROZEN );
 	}
 
+	// Teleport everyone else into the spectator stands so they can move around and watch safely.
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+		if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsObserver() || IsDuelist( pPlayer ) )
+			continue;
+
+		PutInStands( pPlayer, true );
+	}
+
 	UTIL_ClientPrintAll( HUD_PRINTTALK, "%s1 challenged %s2 to an honor duel!", m_duelists[0].name.c_str(), m_duelists[1].name.c_str() );
 	SendCountdown( m_iCount );
 
@@ -370,7 +399,7 @@ void CHonorDuel::Begin( CBasePlayer *pChallenger, CBasePlayer *pTarget, const Ar
 	SetNextThink( gpGlobals->curtime + 1.0f );
 }
 
-void CHonorDuel::BuildArena( const Arena &arena )
+void CHonorDuel::BuildArena( Arena &arena )
 {
 	const Vector &mins = arena.vecMins;
 	const Vector &maxs = arena.vecMaxs;
@@ -389,34 +418,134 @@ void CHonorDuel::BuildArena( const Arena &arena )
 	for ( const auto &[vecMins, vecMaxs] : walls )
 		m_parts.push_back( CDuelWall::Create( vecMins, vecMaxs ) );
 
-	// Outline it so people can see where it is.
+	// Outline the arena in gold beams.
 	const Vector corners[4] = { Vector( mins.x, mins.y, 0 ), Vector( maxs.x, mins.y, 0 ), Vector( maxs.x, maxs.y, 0 ), Vector( mins.x, maxs.y, 0 ) };
-	auto addBeam = [this]( const Vector &vecStart, const Vector &vecEnd )
+	auto addBeam = [this]( const Vector &vecStart, const Vector &vecEnd, int r, int g, int b )
 	{
 		CBeam *pBeam = CBeam::BeamCreate( BEAM_SPRITE, 2.0f );
 		pBeam->PointsInit( vecStart, vecEnd );
-		pBeam->SetColor( 255, 190, 40 );
+		pBeam->SetColor( r, g, b );
 		pBeam->SetBrightness( 200 );
 		m_parts.push_back( pBeam );
 	};
 	for ( const float z : { mins.z + 8.0f, mins.z + 64.0f, maxs.z } )
 	{
 		for ( int i = 0; i < 4; ++i )
-			addBeam( corners[i] + Vector( 0, 0, z ), corners[( i + 1 ) % 4] + Vector( 0, 0, z ) );
+			addBeam( corners[i] + Vector( 0, 0, z ), corners[( i + 1 ) % 4] + Vector( 0, 0, z ), 255, 190, 40 );
 	}
 	for ( const Vector &corner : corners )
-		addBeam( corner + Vector( 0, 0, mins.z ), corner + Vector( 0, 0, maxs.z ) );
+		addBeam( corner + Vector( 0, 0, mins.z ), corner + Vector( 0, 0, maxs.z ), 255, 190, 40 );
 
-	// Move anyone else out of the way.
-	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	// Build spectator stands along the longer wall, inside the verified clear arena box.
+	const float flSizeX = maxs.x - mins.x;
+	const float flSizeY = maxs.y - mins.y;
+	const float flHeight = maxs.z - mins.z;
+	m_bStandAlongX = flSizeX >= flSizeY;
+
+	const bool bElevated = flHeight >= STAND_ELEVATED_MIN_HEIGHT;
+	const float zDeck = bElevated ? mins.z + STAND_ELEVATED_Z : mins.z;
+	const float flDepth = ( std::min )( STAND_DEPTH, ( m_bStandAlongX ? flSizeY : flSizeX ) * 0.35f );
+
+	if ( m_bStandAlongX )
 	{
-		CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
-		if ( !pPlayer || !pPlayer->IsAlive() || IsDuelist( pPlayer ) || !IsInsideArena( pPlayer, arena ) )
-			continue;
+		const float yInner = maxs.y - flDepth;
+		m_vecStandMins = Vector( mins.x, yInner, zDeck );
+		m_vecStandMaxs = Vector( maxs.x, maxs.y, maxs.z );
 
-		if ( CBaseEntity *pSpawn = pPlayer->EntSelectSpawnPoint() )
-			pPlayer->Teleport( &pSpawn->GetAbsOrigin(), &pSpawn->GetAbsAngles(), &vec3_origin );
+		if ( bElevated )
+			m_parts.push_back( CDuelWall::Create( Vector( mins.x, yInner, zDeck - 8.0f ), Vector( maxs.x, maxs.y, zDeck ) ) );
+
+		// Transparent barrier separating the stands from the arena floor (blocks players & bullets).
+		m_parts.push_back( CDuelWall::Create( Vector( mins.x, yInner - t, zDeck ), Vector( maxs.x, yInner, maxs.z ) ) );
+
+		// Cyan beams marking the spectator viewing rail.
+		addBeam( Vector( mins.x, yInner, zDeck + 4.0f ), Vector( maxs.x, yInner, zDeck + 4.0f ), 110, 210, 255 );
+		addBeam( Vector( mins.x, yInner, zDeck + 40.0f ), Vector( maxs.x, yInner, zDeck + 40.0f ), 110, 210, 255 );
+
+		// For a floor-level gallery, make sure neither duelist starts inside the stand strip.
+		if ( !bElevated )
+		{
+			const float yMaxDuelist = yInner - t - 36.0f;
+			for ( int i = 0; i < 2; ++i )
+				arena.vecStart[i].y = ( std::min )( arena.vecStart[i].y, yMaxDuelist );
+		}
 	}
+	else
+	{
+		const float xInner = maxs.x - flDepth;
+		m_vecStandMins = Vector( xInner, mins.y, zDeck );
+		m_vecStandMaxs = Vector( maxs.x, maxs.y, maxs.z );
+
+		if ( bElevated )
+			m_parts.push_back( CDuelWall::Create( Vector( xInner, mins.y, zDeck - 8.0f ), Vector( maxs.x, maxs.y, zDeck ) ) );
+
+		m_parts.push_back( CDuelWall::Create( Vector( xInner - t, mins.y, zDeck ), Vector( xInner, maxs.y, maxs.z ) ) );
+
+		addBeam( Vector( xInner, mins.y, zDeck + 4.0f ), Vector( xInner, maxs.y, zDeck + 4.0f ), 110, 210, 255 );
+		addBeam( Vector( xInner, mins.y, zDeck + 40.0f ), Vector( xInner, maxs.y, zDeck + 40.0f ), 110, 210, 255 );
+
+		if ( !bElevated )
+		{
+			const float xMaxDuelist = xInner - t - 36.0f;
+			for ( int i = 0; i < 2; ++i )
+				arena.vecStart[i].x = ( std::min )( arena.vecStart[i].x, xMaxDuelist );
+		}
+	}
+
+	m_vecArenaCenter = Vector( ( mins.x + maxs.x ) * 0.5f, ( mins.y + maxs.y ) * 0.5f, mins.z + 40.0f );
+}
+
+void CHonorDuel::PutInStands( CBasePlayer *pPlayer, bool bSaveReturn )
+{
+	if ( !pPlayer || !pPlayer->IsAlive() || pPlayer->IsObserver() || IsDuelist( pPlayer ) )
+		return;
+
+	// Avoid duplicating an existing spectator record.
+	int iSlot = -1;
+	for ( int i = 0; i < static_cast<int>( m_spectators.size() ); ++i )
+	{
+		if ( m_spectators[i].hPlayer.Get() == pPlayer )
+		{
+			iSlot = i;
+			break;
+		}
+	}
+
+	if ( iSlot < 0 )
+	{
+		Spectator spec;
+		spec.hPlayer = pPlayer;
+		if ( bSaveReturn )
+		{
+			spec.vecReturnPos = pPlayer->GetAbsOrigin();
+			spec.angReturn = pPlayer->EyeAngles();
+			spec.bHasReturnPos = true;
+		}
+		iSlot = static_cast<int>( m_spectators.size() );
+		m_spectators.push_back( spec );
+	}
+
+	// Space spectators evenly along the stand strip.
+	const float flPad = 24.0f;
+	const float flSpan = ( m_bStandAlongX ? ( m_vecStandMaxs.x - m_vecStandMins.x ) : ( m_vecStandMaxs.y - m_vecStandMins.y ) ) - flPad * 2.0f;
+	const float flOffset = flSpan > 0.0f ? flPad + fmodf( 48.0f * iSlot + 24.0f, flSpan ) : flPad;
+
+	Vector vecSpot;
+	if ( m_bStandAlongX )
+	{
+		vecSpot = Vector( m_vecStandMins.x + flOffset, ( m_vecStandMins.y + m_vecStandMaxs.y ) * 0.5f, m_vecStandMins.z + 4.0f );
+	}
+	else
+	{
+		vecSpot = Vector( ( m_vecStandMins.x + m_vecStandMaxs.x ) * 0.5f, m_vecStandMins.y + flOffset, m_vecStandMins.z + 4.0f );
+	}
+
+	QAngle angLook;
+	VectorAngles( m_vecArenaCenter - ( vecSpot + Vector( 0, 0, 64.0f ) ), angLook );
+	angLook[ROLL] = 0.0f;
+
+	pPlayer->Teleport( &vecSpot, &angLook, &vec3_origin );
+	pPlayer->SnapEyeAngles( angLook );
 }
 
 bool CHonorDuel::IsDuelist( const CBaseEntity *pEntity ) const
@@ -432,12 +561,7 @@ bool CHonorDuel::IsAlive( int iDuelist ) const
 
 void CHonorDuel::SendCountdown( int iCount )
 {
-	CRecipientFilter filter;
-	for ( const Duelist &duelist : m_duelists )
-	{
-		if ( CBasePlayer *pPlayer = duelist.hPlayer.Get() )
-			filter.AddRecipient( pPlayer );
-	}
+	CBroadcastRecipientFilter filter;
 	filter.MakeReliable();
 
 	UserMessageBegin( filter, "DuelCountdown" );
@@ -482,6 +606,7 @@ void CHonorDuel::DuelThink()
 		if ( gpGlobals->curtime >= m_flReturnTime )
 		{
 			ReturnWinner();
+			ReturnSpectators();
 			UTIL_Remove( this );
 			return;
 		}
@@ -497,6 +622,7 @@ bool CHonorDuel::CheckForEnd()
 		// The winner died before getting back (a grenade from the loser, say): nothing to return.
 		if ( !IsAlive( m_iWinner ) )
 		{
+			ReturnSpectators();
 			UTIL_Remove( this );
 			return true;
 		}
@@ -510,6 +636,7 @@ bool CHonorDuel::CheckForEnd()
 	if ( !bAlive[0] && !bAlive[1] )
 	{
 		UTIL_ClientPrintAll( HUD_PRINTTALK, "%s1 and %s2 both died in their honor duel.", m_duelists[0].name.c_str(), m_duelists[1].name.c_str() );
+		ReturnSpectators();
 		UTIL_Remove( this );
 		return true;
 	}
@@ -540,7 +667,50 @@ void CHonorDuel::TimeUp()
 		m_duelists[i].hPlayer->TakeDamage( info );
 	}
 
+	ReturnSpectators();
 	UTIL_Remove( this );
+}
+
+void CHonorDuel::ReturnSpectators()
+{
+	for ( const Spectator &spec : m_spectators )
+	{
+		CBasePlayer *pPlayer = spec.hPlayer.Get();
+		if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->IsAlive() || pPlayer->IsObserver() )
+			continue;
+
+		Vector vecTarget = spec.vecReturnPos;
+		QAngle angTarget = spec.angReturn;
+		if ( !spec.bHasReturnPos )
+		{
+			if ( CBaseEntity *pSpawn = pPlayer->EntSelectSpawnPoint() )
+			{
+				vecTarget = pSpawn->GetAbsOrigin();
+				angTarget = pSpawn->GetAbsAngles();
+			}
+		}
+
+		auto isFree = [pPlayer]( const Vector &vecSpot )
+		{
+			trace_t tr;
+			UTIL_TraceHull( vecSpot, vecSpot, VEC_HULL_MIN, VEC_HULL_MAX, MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
+			return !tr.startsolid;
+		};
+
+		Vector vecPos = vecTarget;
+		for ( int iTry = 0; iTry < 16 && !isFree( vecPos ); ++iTry )
+		{
+			const float flRadius = ( iTry < 8 ) ? 48.0f : 96.0f;
+			const float flAngle = DEG2RAD( 45.0f * ( iTry % 8 ) );
+			vecPos = vecTarget + Vector( cosf( flAngle ), sinf( flAngle ), 0 ) * flRadius;
+		}
+		if ( !isFree( vecPos ) )
+			vecPos = vecTarget;
+
+		pPlayer->Teleport( &vecPos, &angTarget, &vec3_origin );
+		pPlayer->SnapEyeAngles( angTarget );
+	}
+	m_spectators.clear();
 }
 
 void CHonorDuel::ReturnWinner()
@@ -729,22 +899,32 @@ bool HonorDuel_MenuSelect( CBasePlayer *pPlayer, int iSlot )
 std::optional<bool> HonorDuel_CanTakeDamage( CBasePlayer *pVictim, CBaseEntity *pAttacker )
 {
 	const CHonorDuel *pDuel = g_hDuel.Get();
-	if ( !pDuel || !pAttacker )
+	if ( !pDuel )
 		return std::nullopt;
 
 	const bool bVictimDueling = pDuel->IsDuelist( pVictim );
-	const bool bAttackerDueling = pDuel->IsDuelist( pAttacker );
+	const bool bAttackerDueling = pAttacker && pDuel->IsDuelist( pAttacker );
 
 	if ( bVictimDueling )
 	{
 		if ( bAttackerDueling )
 			return true;	// each other (or themselves), even on the same team
-		if ( pAttacker->MyCombatCharacterPointer() )
+		if ( pAttacker && pAttacker->MyCombatCharacterPointer() )
 			return false;	// anyone else, including NPCs and bots
 		return std::nullopt;	// the map (falls, trigger_hurt)
 	}
 
-	if ( bAttackerDueling )
-		return false;
-	return std::nullopt;
+	// Everyone not in the duel is locked in the spectator stands and cannot be hurt.
+	return false;
+}
+
+bool HonorDuel_IsActive()
+{
+	return g_hDuel.Get() != nullptr;
+}
+
+void HonorDuel_PlayerSpawn( CBasePlayer *pPlayer )
+{
+	if ( CHonorDuel *pDuel = g_hDuel.Get() )
+		pDuel->PutInStands( pPlayer, false );
 }

@@ -28,6 +28,7 @@
 
 #include "ilagcompensationmanager.h"
 #include "hl2mp_movement.h"
+#include "hl2mp_duel.h"
 
 int g_iLastCitizenModel = 0;
 int g_iLastCombineModel = 0;
@@ -369,6 +370,8 @@ void CHL2MP_Player::Spawn(void)
 	m_nRenderFX = kRenderNormal;
 
 	m_Local.m_iHideHUD = 0;
+
+	HonorDuel_PlayerSpawn( this );	// Mod: late respawns during a duel join the spectator stands
 	
 	AddFlag(FL_ONGROUND); // set the player on the ground at the start of the round.
 
@@ -1778,6 +1781,8 @@ void CHL2MP_Player::State_Enter_ACTIVE()
 	// RemoveSolidFlags( FSOLID_NOT_SOLID );
 	
 	m_Local.m_iHideHUD = 0;
+
+	HonorDuel_PlayerSpawn( this );	// Mod: late respawns during a duel join the spectator stands
 }
 
 
