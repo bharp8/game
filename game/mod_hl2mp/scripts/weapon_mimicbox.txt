@@ -1,0 +1,63 @@
+// Weapon script for weapon_mimicbox (Mimic Lucky Box). Added for this mod.
+
+WeaponData
+{
+	"printname"			"Mimic Lucky Box"
+	"viewmodel"			"models/weapons/v_slam.mdl"
+	"playermodel"		"models/weapons/w_slam.mdl"
+	"anim_prefix"		"slam"
+	"bucket"			"5"
+	"bucket_position"	"2"
+	"max_player_speed"	"275"	// Mod: run speed with this weapon out (CS:S style)
+
+	"clip_size"			"-1"
+	"default_clip"		"-1"
+	"primary_ammo"		"None"
+	"secondary_ammo"	"None"
+
+	"weight"		"0"	// Mod: never picked automatically when another weapon runs dry
+	"item_flags"	"0"
+
+	SoundData
+	{
+		"empty"		"Weapon_Pistol.Empty"
+		"single_shot"	"Weapon_SLAM.TripMineMode"
+	}
+
+	TextureData
+	{
+		"weapon"
+		{
+				"font"		"WeaponIcons"
+				"character"	"o"
+		}
+		"weapon_s"
+		{
+				"font"		"WeaponIconsSelected"
+				"character"	"o"
+		}
+		"weapon_small"
+		{
+				"font"		"WeaponIconsSmall"
+				"character"	"o"
+		}
+		"ammo"
+		{
+				"font"		"WeaponIconsSmall"
+				"character"	"o"
+		}
+		"crosshair"
+		{
+				"font"		"Crosshairs"
+				"character"	"Q"
+		}
+		"autoaim"
+		{
+				"file"		"sprites/crosshairs"
+				"x"			"0"
+				"y"			"48"
+				"width"		"24"
+				"height"	"24"
+		}
+	}
+}

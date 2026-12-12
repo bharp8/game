@@ -928,8 +928,3 @@ void HonorDuel_PlayerSpawn( CBasePlayer *pPlayer )
 	if ( CHonorDuel *pDuel = g_hDuel.Get() )
 		pDuel->PutInStands( pPlayer, false );
 }
-
-bool HonorDuel_IsActive()
-{
-	return g_hDuel.Get() != nullptr;
-}

@@ -173,6 +173,9 @@ class CBasePlayer;
 /// True if the player has been hit by a psychosis grenade this round.
 bool Psychosis_IsAffected( CBasePlayer *pPlayer );
 
+/// Inflicts psychosis on a player (green flash + client hallucinations + hysteria).
+void Psychosis_Inflict( CBasePlayer *pPlayer, float flStrength = 1.0f );
+
 /// Ends everyone's psychosis (at the end of a round).
 void Psychosis_CureAll();
 #endif

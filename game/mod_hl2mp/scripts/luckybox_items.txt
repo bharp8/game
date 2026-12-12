@@ -15,4 +15,5 @@
 	"item"	"weapon_chaser"
 	"item"	"weapon_duel"
 	"item"	"weapon_swap"
+	"item"	"weapon_mimicbox"
 }

@@ -406,19 +406,27 @@ void Psychosis_CureAll()
 	MessageEnd();
 }
 
-void CPsychosisGrenade::AffectPlayer( CBasePlayer *pPlayer, float flStrength )
+void Psychosis_Inflict( CBasePlayer *pPlayer, float flStrength )
 {
+	if ( !pPlayer )
+		return;
+
 	// A brief green flash, stronger the better they saw it, so they know it got them.
-	const color32 green = { 40, 255, 60, static_cast<byte>( Lerp( flStrength, PSYCHOSIS_FLASH_MIN_ALPHA, PSYCHOSIS_FLASH_MAX_ALPHA ) ) };
+	const color32 green = { 40, 255, 60, static_cast<byte>( Lerp( clamp( flStrength, 0.0f, 1.0f ), PSYCHOSIS_FLASH_MIN_ALPHA, PSYCHOSIS_FLASH_MAX_ALPHA ) ) };
 	UTIL_ScreenFade( pPlayer, green, PSYCHOSIS_FLASH_FADE_TIME, PSYCHOSIS_FLASH_HOLD_TIME, FFADE_IN | FFADE_PURGE );
 
-	// Anyone who sees it at all is affected. The client handles the rest.
+	// Anyone hit is affected until round end. The client handles the hallucinations.
 	s_PsychosisUserIDs[pPlayer->entindex()] = pPlayer->GetUserID();
 
 	CSingleUserRecipientFilter filter( pPlayer );
 	filter.MakeReliable();
 	UserMessageBegin( filter, HL2MPPsychosis::MESSAGE );
 	MessageEnd();
+}
+
+void CPsychosisGrenade::AffectPlayer( CBasePlayer *pPlayer, float flStrength )
+{
+	Psychosis_Inflict( pPlayer, flStrength );
 }
 
 CBaseGrenade *Psychosis_Create( const Vector &vecPos, const QAngle &angles, const Vector &vecVelocity,
