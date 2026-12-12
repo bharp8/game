@@ -306,17 +306,18 @@ namespace
 		const float flAlongSpeed = MAX( 0.0f, DotProduct( vecHorizVel, vecTangent ) );
 		if ( mv->m_flForwardMove > 1.0f )
 		{
-			const float flTargetSpeed = MAX( MAX( flAlongSpeed, flSpeed2D ), flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+			const float flTargetSpeed = MAX( flSpeed2D, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
 			mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed;
 			mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed;
 			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.5f, 25.0f );
 		}
 		else
 		{
-			// Wall-stall attach: project existing momentum onto the wall and soften fall.
-			mv->m_vecVelocity.x = vecTangent.x * flAlongSpeed;
-			mv->m_vecVelocity.y = vecTangent.y * flAlongSpeed;
-			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.4f, 12.0f );
+			// Preserve full horizontal speed when air-strafing into a wall with A/D (only stall if already slow).
+			const float flKeepSpeed = ( flSpeed2D >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED ) ? flSpeed2D : flAlongSpeed;
+			mv->m_vecVelocity.x = vecTangent.x * flKeepSpeed;
+			mv->m_vecVelocity.y = vecTangent.y * flKeepSpeed;
+			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.45f, 18.0f );
 		}
 
 		pPlayer->SetWallRunning( true );
@@ -400,9 +401,11 @@ namespace
 			const float flCurHoriz = vecHorizVel.Length2D();
 			if ( flCurHoriz >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED || bHoldingForward )
 			{
+				// Never clamp below the speed we already carried into the wall-run.
+				const float flSpeedCap = MAX( flCurHoriz, flRunSpeed * HL2MPMovement::WALLRUN_MAX_SPEED_FRACTION );
 				const float flBoostedForward = MIN(
 					MAX( flCurHoriz, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST ) + HL2MPMovement::WALLRUN_KICK_FORWARD_BOOST,
-					flRunSpeed * HL2MPMovement::WALLRUN_MAX_SPEED_FRACTION );
+					flSpeedCap );
 
 				Vector vecKickDir = vecTangent + vecForward * 0.35f;
 				vecKickDir.z = 0.0f;
@@ -431,22 +434,28 @@ namespace
 		if ( !( mv->m_nButtons & IN_JUMP ) )
 			mv->m_nOldButtons &= ~IN_JUMP;
 
-		// Horizontal speed: brisk run when pressing W, smooth wall-stall damping when only pressing A/D into wall.
-		const float flAlongSpeed = DotProduct( vecHorizVel, vecTangent );
+		// Horizontal speed: preserve full existing momentum along the wall!
+		// Holding W accelerates up to at least 1.25x run speed; holding S brakes into a wall-stall;
+		// holding only A/D preserves whatever speed you carried in (gliding fast if fast, stalling if slow).
+		const float flAlongSpeed = MAX( 0.0f, DotProduct( vecHorizVel, vecTangent ) );
+		const bool bHoldingBack = mv->m_flForwardMove < -1.0f;
 		float flTargetSpeed = flAlongSpeed;
-		if ( bHoldingForward )
+		if ( bHoldingBack )
+		{
+			flTargetSpeed = Approach( 0.0f, flAlongSpeed, flRunSpeed * 5.0f * gpGlobals->frametime );
+		}
+		else if ( bHoldingForward )
 		{
 			const float flGoal = MAX( flAlongSpeed, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
-			flTargetSpeed = Approach( flGoal, flAlongSpeed, flRunSpeed * 6.0f * gpGlobals->frametime );
-		}
-		else
-		{
-			flTargetSpeed = Approach( 0.0f, flAlongSpeed, flRunSpeed * 4.5f * gpGlobals->frametime );
+			flTargetSpeed = ( flAlongSpeed >= flGoal )
+				? flAlongSpeed
+				: Approach( flGoal, flAlongSpeed, flRunSpeed * 6.0f * gpGlobals->frametime );
 		}
 
-		// Gentle vertical arc when running, slow cling drift when stalling.
+		// Gentle vertical arc when moving along the wall, slow cling drift when stalling.
 		const float flProgress = clamp( flTime / HL2MPMovement::WALLRUN_MAX_DURATION, 0.0f, 1.0f );
-		const float flTargetZ = bHoldingForward ? ( 18.0f - 78.0f * flProgress * flProgress ) : -12.0f;
+		const bool bIsMovingAlongWall = flTargetSpeed >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED;
+		const float flTargetZ = bIsMovingAlongWall ? ( 18.0f - 78.0f * flProgress * flProgress ) : -12.0f;
 		const float flNewZ = Approach( flTargetZ, mv->m_vecVelocity.z, 900.0f * gpGlobals->frametime );
 
 		// Slight inward velocity keeps the hull snug against curved/segmented walls during TryPlayerMove.
