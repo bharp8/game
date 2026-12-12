@@ -58,6 +58,15 @@ namespace
 	/// How long the white flash takes to fade when flashing into the minigame.
 	constexpr double FLASH_IN_TIME = 0.75;
 
+	/// The minigame's own random numbers. The engine's RandomInt() can't be used: SharedRandomInt()
+	/// reseeds it to a fixed value every frame (player animation does this outside prediction),
+	/// so it returned the same number every time and always picked the same song.
+	std::mt19937 &Rng()
+	{
+		static std::mt19937 rng( std::random_device{}() );
+		return rng;
+	}
+
 	/// Keys for Left, Down, Up, Right.
 	constexpr ButtonCode_t COLUMN_KEYS[NUM_COLUMNS] = { KEY_A, KEY_S, KEY_W, KEY_D };
 
@@ -308,7 +317,7 @@ namespace
 		{
 			// Random order, then the first one that has the difficulty.
 			std::vector<std::string> songs = ListSongs();
-			std::shuffle( songs.begin(), songs.end(), std::mt19937( RandomInt( 0, INT_MAX ) ) );
+			std::shuffle( songs.begin(), songs.end(), Rng() );
 
 			const auto found = std::find_if( songs.begin(), songs.end(), [&]( const std::string &candidate )
 			{
@@ -351,7 +360,7 @@ namespace
 
 			if ( !clips.empty() )
 			{
-				const Clip &clip = clips[RandomInt( 0, static_cast<int>( clips.size() ) - 1 )];
+				const Clip &clip = clips[std::uniform_int_distribution<size_t>( 0, clips.size() - 1 )( Rng() )];
 				m_songOffset = clip.start;
 				m_musicPath = clip.path;
 			}
