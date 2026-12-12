@@ -94,6 +94,8 @@ public:
 	void SetWallRunNormal( const Vector &vecNormal ) { m_vecWallRunNormal = vecNormal; }
 	float GetWallRunTime() const { return m_flWallRunTime; }
 	void SetWallRunTime( float flTime ) { m_flWallRunTime = flTime; }
+	float GetWallRunStallTime() const { return m_flWallRunStallTime; }
+	void SetWallRunStallTime( float flTime ) { m_flWallRunStallTime = flTime; }
 	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
 	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
 	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
@@ -192,6 +194,7 @@ private:
 	CNetworkVar( float, m_flDoubleJumpReadyTime );	// Mod
 	CNetworkVector( m_vecWallRunNormal );	// Mod
 	CNetworkVar( float, m_flWallRunTime );	// Mod
+	CNetworkVar( float, m_flWallRunStallTime );	// Mod
 	CNetworkVar( float, m_flWallRunCooldown );	// Mod
 	float m_flWallRunStepDist = 0.0f;		// Mod
 	float m_flSlideTilt = 0.0f;				// Mod: 0 = upright, 1 = fully leaned back into a slide.

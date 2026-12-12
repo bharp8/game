@@ -219,6 +219,7 @@ namespace
 	{
 		pPlayer->SetWallRunning( false );
 		pPlayer->SetWallRunTime( 0.0f );
+		pPlayer->SetWallRunStallTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
 		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
 		if ( flCooldown > 0.0f )
@@ -228,14 +229,6 @@ namespace
 	bool CHL2MPGameMovement::TryStartWallRun( CHL2MP_Player *pPlayer )
 	{
 		if ( !CanWallRun( pPlayer ) )
-			return false;
-
-		if ( mv->m_flForwardMove <= 0.0f )
-			return false;
-
-		const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
-		const float flSpeed2D = mv->m_vecVelocity.Length2D();
-		if ( flSpeed2D < flRunSpeed * HL2MPMovement::WALLRUN_MIN_SPEED_FRACTION )
 			return false;
 
 		if ( mv->m_vecVelocity.z < HL2MPMovement::WALLRUN_MAX_FALL_ATTACH )
@@ -257,10 +250,28 @@ namespace
 		Vector vecForward, vecRight;
 		AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
 
+		Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
+		vecWish.z = 0.0f;
+		if ( VectorNormalize( vecWish ) < 0.1f )
+			return false;
+
+		// Probe in the A/D strafe direction first so pressing into a wall locks on effortlessly.
 		Vector vecNormal;
-		bool bFound = ProbeWall( vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
-		if ( !bFound )
+		bool bFound = false;
+		if ( mv->m_flSideMove > 1.0f )
+			bFound = ProbeWall( vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		else if ( mv->m_flSideMove < -1.0f )
 			bFound = ProbeWall( -vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+
+		// If not found via pure A/D probe, also probe along wish direction and both sides when holding W.
+		if ( !bFound && fabsf( mv->m_flSideMove ) > 1.0f )
+			bFound = ProbeWall( vecWish, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		if ( !bFound && mv->m_flForwardMove > 1.0f )
+		{
+			bFound = ProbeWall( vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+			if ( !bFound )
+				bFound = ProbeWall( -vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		}
 		if ( !bFound )
 			return false;
 
@@ -268,23 +279,50 @@ namespace
 		if ( flCooldownLeft > 0.0f && DotProduct( vecNormal, pPlayer->GetWallRunNormal() ) > 0.7f )
 			return false;
 
-		// Don't attach if running almost straight into or away from the wall.
-		if ( fabsf( DotProduct( vecForward, vecNormal ) ) > 0.75f )
+		// Don't attach if looking too far away from the wall.
+		if ( DotProduct( vecForward, vecNormal ) > HL2MPMovement::WALLRUN_LOOK_AWAY_DOT )
+			return false;
+
+		const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
+		const float flSpeed2D = mv->m_vecVelocity.Length2D();
+		const float flIntoWall = DotProduct( vecWish, -vecNormal );
+
+		// Primary trigger: pressing A/D into the wall (allows wall-run or wall-stall even from low speed).
+		// Secondary trigger: holding W while already moving alongside a wall.
+		const bool bPressingIntoWall = fabsf( mv->m_flSideMove ) > 1.0f && flIntoWall > 0.25f;
+		const bool bParallelForward = mv->m_flForwardMove > 1.0f
+			&& flSpeed2D >= flRunSpeed * HL2MPMovement::WALLRUN_MIN_SPEED_FRACTION
+			&& fabsf( DotProduct( vecForward, vecNormal ) ) <= 0.65f;
+		if ( !bPressingIntoWall && !bParallelForward )
 			return false;
 
 		// Compute tangent along the wall matching where the player is looking/moving.
 		Vector vecTangent( -vecNormal.y, vecNormal.x, 0.0f );
-		if ( DotProduct( vecTangent, vecForward ) < 0.0f )
+		Vector vecHorizVel( mv->m_vecVelocity.x, mv->m_vecVelocity.y, 0.0f );
+		const Vector &vecRef = ( mv->m_flForwardMove > 1.0f || vecHorizVel.LengthSqr() < 16.0f ) ? vecForward : vecHorizVel;
+		if ( DotProduct( vecTangent, vecRef ) < 0.0f )
 			vecTangent = -vecTangent;
 
-		const float flTargetSpeed = MAX( flSpeed2D, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
-		mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed;
-		mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed;
-		mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.5f, 25.0f );
+		const float flAlongSpeed = MAX( 0.0f, DotProduct( vecHorizVel, vecTangent ) );
+		if ( mv->m_flForwardMove > 1.0f )
+		{
+			const float flTargetSpeed = MAX( MAX( flAlongSpeed, flSpeed2D ), flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+			mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed;
+			mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed;
+			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.5f, 25.0f );
+		}
+		else
+		{
+			// Wall-stall attach: project existing momentum onto the wall and soften fall.
+			mv->m_vecVelocity.x = vecTangent.x * flAlongSpeed;
+			mv->m_vecVelocity.y = vecTangent.y * flAlongSpeed;
+			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.4f, 12.0f );
+		}
 
 		pPlayer->SetWallRunning( true );
 		pPlayer->SetWallRunNormal( vecNormal );
 		pPlayer->SetWallRunTime( 0.0f );
+		pPlayer->SetWallRunStallTime( 0.0f );
 		pPlayer->SetWallRunStepDist( 0.0f );
 		pPlayer->SetDoubleJumped( false );
 		pPlayer->SetDoubleJumpReadyTime( gpGlobals->curtime + HL2MPMovement::DOUBLE_JUMP_DELAY );
@@ -297,7 +335,7 @@ namespace
 
 	bool CHL2MPGameMovement::WallRunMove( CHL2MP_Player *pPlayer )
 	{
-		if ( !CanWallRun( pPlayer ) || mv->m_flForwardMove <= 0.0f )
+		if ( !CanWallRun( pPlayer ) )
 		{
 			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
 			return false;
@@ -320,11 +358,25 @@ namespace
 		}
 		pPlayer->SetWallRunTime( flTime );
 
-		Vector vecForward;
-		AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, nullptr, nullptr );
+		Vector vecForward, vecRight;
+		AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
 
-		// Looking almost straight away from the wall detaches intuitively.
-		if ( DotProduct( vecForward, vecWallNormal ) > 0.78f )
+		// Looking too far away from the wall breaks traction cleanly.
+		if ( DotProduct( vecForward, vecWallNormal ) > HL2MPMovement::WALLRUN_LOOK_AWAY_DOT )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return false;
+		}
+
+		Vector vecWish = vecForward * mv->m_flForwardMove + vecRight * mv->m_flSideMove;
+		vecWish.z = 0.0f;
+		const float flWishLen = VectorNormalize( vecWish );
+		const float flIntoWall = ( flWishLen > 0.1f ) ? DotProduct( vecWish, -vecWallNormal ) : 0.0f;
+		const bool bHoldingIntoWall = flIntoWall > 0.15f;
+		const bool bHoldingForward = mv->m_flForwardMove > 1.0f;
+
+		// Must keep pressing A/D into the wall or holding W along it to stay attached.
+		if ( !bHoldingIntoWall && !bHoldingForward )
 		{
 			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
 			return false;
@@ -333,30 +385,40 @@ namespace
 		// Wall tangent aligned with player's current motion (or look direction).
 		Vector vecTangent( -vecWallNormal.y, vecWallNormal.x, 0.0f );
 		Vector vecHorizVel( mv->m_vecVelocity.x, mv->m_vecVelocity.y, 0.0f );
-		const Vector &vecRef = vecHorizVel.LengthSqr() > 1.0f ? vecHorizVel : vecForward;
+		const Vector &vecRef = vecHorizVel.LengthSqr() > 16.0f ? vecHorizVel : vecForward;
 		if ( DotProduct( vecTangent, vecRef ) < 0.0f )
 			vecTangent = -vecTangent;
 
 		const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
 
-		// Space while wall running triggers a Titanfall-style wall-kick jump!
+		// Space while wall running or wall-stalling triggers a wall-kick jump!
 		if ( ( mv->m_nButtons & IN_JUMP ) && !( mv->m_nOldButtons & IN_JUMP ) )
 		{
 			mv->m_nOldButtons |= IN_JUMP;
 			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
 
-			const float flBoostedForward = MIN(
-				MAX( vecHorizVel.Length2D(), flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST ) + HL2MPMovement::WALLRUN_KICK_FORWARD_BOOST,
-				flRunSpeed * HL2MPMovement::WALLRUN_MAX_SPEED_FRACTION );
+			const float flCurHoriz = vecHorizVel.Length2D();
+			if ( flCurHoriz >= HL2MPMovement::WALLRUN_STALL_MIN_SPEED || bHoldingForward )
+			{
+				const float flBoostedForward = MIN(
+					MAX( flCurHoriz, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST ) + HL2MPMovement::WALLRUN_KICK_FORWARD_BOOST,
+					flRunSpeed * HL2MPMovement::WALLRUN_MAX_SPEED_FRACTION );
 
-			// Blend kick direction between wall tangent and where the player is looking.
-			Vector vecKickDir = vecTangent + vecForward * 0.35f;
-			vecKickDir.z = 0.0f;
-			if ( VectorNormalize( vecKickDir ) < 0.1f )
-				vecKickDir = vecTangent;
+				Vector vecKickDir = vecTangent + vecForward * 0.35f;
+				vecKickDir.z = 0.0f;
+				if ( VectorNormalize( vecKickDir ) < 0.1f )
+					vecKickDir = vecTangent;
 
-			mv->m_vecVelocity.x = vecKickDir.x * flBoostedForward + vecWallNormal.x * HL2MPMovement::WALLRUN_KICK_OUT;
-			mv->m_vecVelocity.y = vecKickDir.y * flBoostedForward + vecWallNormal.y * HL2MPMovement::WALLRUN_KICK_OUT;
+				mv->m_vecVelocity.x = vecKickDir.x * flBoostedForward + vecWallNormal.x * HL2MPMovement::WALLRUN_KICK_OUT;
+				mv->m_vecVelocity.y = vecKickDir.y * flBoostedForward + vecWallNormal.y * HL2MPMovement::WALLRUN_KICK_OUT;
+			}
+			else
+			{
+				// Kicking out of a wall-stall pushes cleanly away from the wall + slight look bias.
+				Vector vecKick = vecWallNormal * HL2MPMovement::WALLRUN_KICK_OUT + vecForward * ( flRunSpeed * 0.55f );
+				mv->m_vecVelocity.x = vecKick.x;
+				mv->m_vecVelocity.y = vecKick.y;
+			}
 			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z, HL2MPMovement::WALLRUN_KICK_UP );
 
 			player->m_Local.m_flFallVelocity = 0.0f;
@@ -369,13 +431,22 @@ namespace
 		if ( !( mv->m_nButtons & IN_JUMP ) )
 			mv->m_nOldButtons &= ~IN_JUMP;
 
-		// Maintain brisk horizontal speed along the wall (preserving higher chain momentum).
+		// Horizontal speed: brisk run when pressing W, smooth wall-stall damping when only pressing A/D into wall.
 		const float flAlongSpeed = DotProduct( vecHorizVel, vecTangent );
-		const float flTargetSpeed = MAX( flAlongSpeed, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+		float flTargetSpeed = flAlongSpeed;
+		if ( bHoldingForward )
+		{
+			const float flGoal = MAX( flAlongSpeed, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+			flTargetSpeed = Approach( flGoal, flAlongSpeed, flRunSpeed * 6.0f * gpGlobals->frametime );
+		}
+		else
+		{
+			flTargetSpeed = Approach( 0.0f, flAlongSpeed, flRunSpeed * 4.5f * gpGlobals->frametime );
+		}
 
-		// Gentle vertical arc: slight lift at the start, gradually easing into a mild descent near the end.
+		// Gentle vertical arc when running, slow cling drift when stalling.
 		const float flProgress = clamp( flTime / HL2MPMovement::WALLRUN_MAX_DURATION, 0.0f, 1.0f );
-		const float flTargetZ = 18.0f - 78.0f * flProgress * flProgress;
+		const float flTargetZ = bHoldingForward ? ( 18.0f - 78.0f * flProgress * flProgress ) : -12.0f;
 		const float flNewZ = Approach( flTargetZ, mv->m_vecVelocity.z, 900.0f * gpGlobals->frametime );
 
 		// Slight inward velocity keeps the hull snug against curved/segmented walls during TryPlayerMove.
@@ -396,12 +467,28 @@ namespace
 			mv->m_vecVelocity.y -= vecWallNormal.y * flInward;
 		}
 
-		// Running into a corner/obstruction ends the wall run cleanly.
-		const float flMoved2D = ( mv->GetAbsOrigin() - vecOldOrigin ).Length2D();
-		if ( pPlayer->GetGroundEntity() != nullptr || ( gpGlobals->frametime > 0.0f && flMoved2D / gpGlobals->frametime < flRunSpeed * 0.25f ) )
+		if ( pPlayer->GetGroundEntity() != nullptr )
 		{
 			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
 			return true;
+		}
+
+		// Wall-stall traction loss: if stopped/slow along the wall for 0.8s, lose grip and drop off.
+		const float flMoved2D = ( mv->GetAbsOrigin() - vecOldOrigin ).Length2D();
+		const float flActualSpeed = ( gpGlobals->frametime > 0.0f ) ? ( flMoved2D / gpGlobals->frametime ) : 0.0f;
+		if ( flActualSpeed < HL2MPMovement::WALLRUN_STALL_MIN_SPEED )
+		{
+			const float flStallTime = pPlayer->GetWallRunStallTime() + gpGlobals->frametime;
+			if ( flStallTime >= HL2MPMovement::WALLRUN_MAX_STALL_TIME )
+			{
+				StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+				return true;
+			}
+			pPlayer->SetWallRunStallTime( flStallTime );
+		}
+		else
+		{
+			pPlayer->SetWallRunStallTime( 0.0f );
 		}
 
 		player->m_Local.m_flFallVelocity = 0.0f;
