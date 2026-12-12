@@ -2,7 +2,7 @@
  * @file weapon_mimicbox.cpp
  * @brief Placeable Mimic Lucky Box item (weapon_mimicbox). Left-click places a fake
  * floating Lucky Box (item_mimicbox) with a subtle green tint that arms after 2 seconds
- * and inflicts Psychosis on whoever touches it.
+ * and explodes like a lethal frag grenade on whoever touches it.
  *
  * Added for this mod; not part of Valve's Source SDK.
  */
@@ -16,6 +16,10 @@
 
 #ifdef CLIENT_DLL
 	#define CWeaponMimicBox C_WeaponMimicBox
+#endif
+
+#ifndef CLIENT_DLL
+void MimicBox_SetPlacer( CBaseEntity *pEntity, CBasePlayer *pPlacer );
 #endif
 
 class CWeaponMimicBox : public CBaseHL2MPCombatWeapon
@@ -106,8 +110,10 @@ void CWeaponMimicBox::PrimaryAttack()
 	}
 
 	const QAngle angles( 0.0f, pOwner->EyeAngles()[YAW], 0.0f );
-	if ( !CBaseEntity::Create( "item_mimicbox", trFloor.endpos, angles ) )
+	CBaseEntity *pBox = CBaseEntity::Create( "item_mimicbox", trFloor.endpos, angles );
+	if ( !pBox )
 		return;
+	MimicBox_SetPlacer( pBox, pOwner );
 
 	ClientPrint( pOwner, HUD_PRINTCENTER, "Mimic box placed! Arms in 2s." );
 
