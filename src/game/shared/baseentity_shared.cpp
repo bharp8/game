@@ -55,6 +55,10 @@ ConVar hl2_episodic( "hl2_episodic", "0", FCVAR_REPLICATED );
 
 #include "rumble_shared.h"
 
+#ifdef HL2MP
+	#include "hl2mp_portal.h"	// Mod
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1779,6 +1783,13 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 			tr.fraction = 0.0f;
 		}
 
+#ifdef HL2MP
+		// Mod: hitscan bullets pass through linked Portal Gun portals.
+		Vector vecPortalEntryHit = vec3_origin;
+		Vector vecPortalExitStart = vec3_origin;
+		const bool bHitHL2MPPortal = HL2MPPortal_TraceBullet( info.m_vecSrc, vecEnd, MASK_SHOT, &traceFilter, tr, vecDir, vecPortalEntryHit, vecPortalExitStart );
+#endif
+
 	// bullet's final direction can be changed by passing through a portal
 #ifdef PORTAL
 		if ( !tr.startsolid )
@@ -1970,8 +1981,22 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 					Tracer.endpos = info.m_vecSrc + ( vecEnd - info.m_vecSrc ) * fPortalFraction;
 				}
 #endif //#ifdef PORTAL
+#ifdef HL2MP
+				if ( bHitHL2MPPortal )
+				{
+					Tracer.endpos = vecPortalEntryHit;
+				}
+#endif
 
 				MakeTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
+
+#ifdef HL2MP
+				if ( bHitHL2MPPortal )
+				{
+					Tracer.endpos = vecTracerDest;
+					MakeTracer( vecPortalExitStart, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
+				}
+#endif
 
 #ifdef PORTAL
 				if ( pShootThroughPortal )

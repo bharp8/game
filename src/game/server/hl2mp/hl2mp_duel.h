@@ -30,4 +30,7 @@ bool HonorDuel_MenuSelect( CBasePlayer *pPlayer, int iSlot );
 /// Duelists can always hurt each other (even teammates), and can't hurt or be hurt by anyone else.
 std::optional<bool> HonorDuel_CanTakeDamage( CBasePlayer *pVictim, CBaseEntity *pAttacker );
 
+/// True while an honor duel is in progress.
+bool HonorDuel_IsActive();
+
 #endif // HL2MP_DUEL_H

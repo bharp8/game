@@ -1,0 +1,63 @@
+// Weapon script for weapon_portalgun (Portal Gun). Added for this mod.
+
+WeaponData
+{
+	"printname"			"Portal Gun"
+	"viewmodel"			"models/weapons/v_physcannon.mdl"
+	"playermodel"		"models/weapons/w_physics.mdl"
+	"anim_prefix"		"phys"
+	"bucket"			"5"
+	"bucket_position"	"3"
+	"max_player_speed"	"275"	// Mod: run speed with this weapon out (CS:S style)
+
+	"clip_size"			"-1"
+	"default_clip"		"-1"
+	"primary_ammo"		"None"
+	"secondary_ammo"	"None"
+
+	"weight"		"0"	// Mod: never picked automatically when another weapon runs dry
+	"item_flags"		"0"
+
+	SoundData
+	{
+		"single_shot"	"Weapon_PhysCannon.Launch"
+		"double_shot"	"Weapon_PhysCannon.Launch"
+	}
+
+	TextureData
+	{
+		"weapon"
+		{
+				"font"		"WeaponIcons"
+				"character"	"m"
+		}
+		"weapon_s"
+		{
+				"font"		"WeaponIconsSelected"
+				"character"	"m"
+		}
+		"weapon_small"
+		{
+				"font"		"WeaponIconsSmall"
+				"character"	"m"
+		}
+		"ammo"
+		{
+				"font"		"WeaponIconsSmall"
+				"character"	"q"
+		}
+		"crosshair"
+		{
+				"font"		"Crosshairs"
+				"character"	"Q"
+		}
+		"autoaim"
+		{
+				"file"		"sprites/crosshairs"
+				"x"			"0"
+				"y"			"48"
+				"width"		"24"
+				"height"	"24"
+		}
+	}
+}
