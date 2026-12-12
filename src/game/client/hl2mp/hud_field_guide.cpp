@@ -86,10 +86,10 @@ namespace
 						  "Run speed depends on your active weapon. Hold Shift to walk silently at 52% speed. Movement and midair accuracy penalties are reduced so agile gunplay stays viable." },
 						{ "Crouch-Sliding [Ctrl]",
 						  "Press Ctrl while running near full speed—or hold Ctrl as you land from a jump or bhop—to launch into a fast feet-first slide. Sliding downhill gains speed; your model and hitboxes lean back." },
-						{ "Wall Running",
-						  "Jump beside any vertical wall while holding W to automatically run along it at 1.25x speed for up to 2.5 seconds. You can freely aim and shoot while attached, and wall-running cancels fall damage." },
-						{ "Wall-Kick & Double Jump [Space]",
-						  "Press Space during a wall run to kick upward and outward with a speed boost and chain onto other walls. Press Space in midair for a directional Double Jump—recharged whenever you touch the ground OR catch a wall run." },
+						{ "Wall Running & Wall-Stall",
+						  "Press A/D into any vertical wall while airborne (or hold W alongside it) to lock on. Hold W to wall-run at 1.25x speed, or hold only A/D to wall-stall for up to 0.8s before losing traction. Looking too far away drops grip; Space kicks off." },
+						{ "Double Jump [Space]",
+						  "Press Space in midair (after a 0.3s bhop-safe delay) for a WASD-directed Double Jump (3/4 jump height)—recharged whenever you touch the ground OR catch a wall run." },
 					}
 				},
 				{
@@ -151,8 +151,8 @@ namespace
 						  "Anyone who sees it gets a brief green flash and a subtle green vignette lasting until round end (survives death). Victims see phantom enemies charging, peeking corners, and running past, and hear fake gunfire, footsteps, reloads, and voices—while costing their team -1 pt/sec (HYSTERIA)." },
 						{ "Mimic Lucky Box (Single-Use)",
 						  "Left-click to drop a fake floating, spinning Lucky Box right in front of you. It looks almost identical to a real Lucky Box, with only a subtle green tint visible up close." },
-						{ "Mimic Arming & Trigger",
-						  "Arms 2 seconds after placement. Once armed, ANY player who touches it—enemies, teammates, or even you—gets hit with full Psychosis until the round ends." },
+						{ "Mimic Arming & Explosion",
+						  "Arms 2 seconds after placement. Once armed, ANY player who touches it—enemies, teammates, or even you—triggers a lethal frag-grenade explosion (260 blast damage) credited to whoever planted it." },
 					}
 				}
 			},
