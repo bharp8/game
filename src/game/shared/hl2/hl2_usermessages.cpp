@@ -57,6 +57,9 @@ void RegisterUserMessages( void )
 	usermessages->Register( "Psychosis", 0 );
 	usermessages->Register( "PsychosisCure", 0 );	// Mod: psychosis wears off at round end
 	usermessages->Register( "TeamPoints", -1 );		// Mod: a team's score changed (popup), see hl2mp_rounds.h
+	usermessages->Register( "FFAState", -1 );		// Mod: FFA score/leader state, see hl2mp_gamemodes.h
+	usermessages->Register( "FFAPoints", -1 );		// Mod: FFA personal score popup, see hl2mp_gamemodes.h
+	usermessages->Register( "HardpointState", -1 );	// Mod: Hardpoint active site/control state, see hl2mp_gamemodes.h
 
 #ifndef _X360
 	// NVNT register haptic user messages

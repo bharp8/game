@@ -799,4 +799,12 @@
 		"visible"	"1"
 		"enabled"	"1"
 	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudHardpoint
+	{
+		"fieldName"	"HudHardpoint"
+		"visible"	"1"
+		"enabled"	"1"
+	}
 }

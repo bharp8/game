@@ -6,6 +6,7 @@
 //=============================================================================//
 #include "cbase.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_gamemodes.h"	// Mod
 #include "viewport_panel_names.h"
 #include "gameeventdefs.h"
 #include <KeyValues.h>
@@ -211,9 +212,10 @@ CHL2MPRules::CHL2MPRules()
 		g_Teams.AddToTail( pTeam );
 	}
 
-	// Mod: every map is Red vs Blue rounds.
-	teamplay.SetValue( 1 );
-	m_bTeamPlayEnabled = true;
+	// Mod: teamplay matches the active gamemode (TDM / Hardpoint = teamplay, FFA = solo).
+	const bool bTeamplay = HL2MP_GetGameMode() != GameMode::FFA;
+	teamplay.SetValue( bTeamplay ? 1 : 0 );
+	m_bTeamPlayEnabled = bTeamplay;
 	m_iRoundState = static_cast<int>( RoundState::NotStarted );
 	m_flIntermissionEndTime = 0.0f;
 	m_flGameStartTime = 0;
@@ -310,17 +312,28 @@ void CHL2MPRules::PlayerKilled( CBasePlayer *pVictim, const CTakeDamageInfo &inf
 		return;
 	BaseClass::PlayerKilled( pVictim, info );
 
-	// Mod: team points. Suicides and deaths to the world don't count.
+	// Mod: points by gamemode. Suicides and deaths to the world don't count.
 	CBasePlayer *pScorer = GetDeathScorer( info.GetAttacker(), info.GetInflictor(), pVictim );
 	if ( pScorer && pScorer != pVictim )
 	{
-		const bool bEnemy = pScorer->GetTeamNumber() != pVictim->GetTeamNumber();
-		if ( bEnemy )
-			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::ENEMY_KILL, "ENEMY KILL" );
+		const GameMode mode = HL2MP_GetGameMode();
+		if ( mode == GameMode::FFA )
+		{
+			FFA_AddPlayerPoints( pScorer, HL2MPPoints::ENEMY_KILL, "KILL" );
+		}
 		else
 		{
-			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::TEAM_KILL, "CAIN TAX" );	// friendly fire
-			Announcer_Play( "Announcer.CainTax" );
+			const bool bEnemy = pScorer->GetTeamNumber() != pVictim->GetTeamNumber();
+			if ( bEnemy )
+			{
+				if ( mode != GameMode::Hardpoint )
+					AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::ENEMY_KILL, "ENEMY KILL" );
+			}
+			else
+			{
+				AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::TEAM_KILL, "CAIN TAX" );	// friendly fire
+				Announcer_Play( "Announcer.CainTax" );
+			}
 		}
 		Announcer_PlayerKilled( pScorer, pVictim );
 	}
@@ -648,6 +661,7 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 
 	CBasePlayer *pPlayer = (CBasePlayer *)CBaseEntity::Instance( pClient );
 	Announcer_PlayerLeft( pPlayer );	// Mod
+	Gamemodes_ClientDisconnected( pPlayer );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -847,11 +861,8 @@ int CHL2MPRules::PlayerRelationship( CBaseEntity *pPlayer, CBaseEntity *pTarget 
 }
 
 const char *CHL2MPRules::GetGameDescription( void )
-{ 
-	if ( IsTeamplay() )
-		return "Team Deathmatch"; 
-
-	return "Deathmatch"; 
+{
+	return HL2MP_GetGameModeName( HL2MP_GetGameMode() );
 } 
 
 bool CHL2MPRules::IsConnectedUserInfoChangeAllowed( CBasePlayer *pPlayer )
@@ -880,6 +891,7 @@ void CHL2MPRules::Precache( void )
 	CBaseEntity::PrecacheScriptSound( "AlyxEmp.Charge" );
 #ifdef GAME_DLL
 	Announcer_Precache();	// Mod
+	Gamemodes_Precache();	// Mod
 #endif
 }
 
