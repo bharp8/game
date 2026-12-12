@@ -73,6 +73,21 @@ void CHL2MP_Player::UpdateSlideTilt()
 {
 	const float flTarget = IsSliding() && IsAlive() ? 1.0f : 0.0f;
 	m_flSlideTilt = Approach( flTarget, m_flSlideTilt, gpGlobals->frametime / HL2MPMovement::SLIDE_BODY_TILT_TIME );
+
+	float flWallRunTarget = 0.0f;
+	if ( IsWallRunning() && IsAlive() )
+	{
+		Vector vecRight;
+		AngleVectors( QAngle( 0.0f, GetAbsAngles()[YAW], 0.0f ), nullptr, &vecRight, nullptr );
+		flWallRunTarget = clamp( DotProduct( GetWallRunNormal(), vecRight ), -1.0f, 1.0f );
+	}
+	m_flWallRunBodyTilt = Approach( flWallRunTarget, m_flWallRunBodyTilt, gpGlobals->frametime / HL2MPMovement::WALLRUN_TILT_TIME );
+}
+
+// Mod: body roll from wall running in degrees (positive leans right, away from a left wall).
+float CHL2MP_Player::GetWallRunBodyTiltAngle() const
+{
+	return m_flWallRunBodyTilt * HL2MPMovement::WALLRUN_BODY_TILT;
 }
 
 // Mod: the eyes move with the lean, so you see and shoot from where your head is.

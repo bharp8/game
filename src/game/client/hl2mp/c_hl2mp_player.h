@@ -118,7 +118,7 @@ public:
 	void StopWalking( void );
 	bool IsWalking( void ) { return m_fIsWalking; }
 
-	// Mod: leaning and sliding (shared/hl2mp/hl2mp_movement.h).
+	// Mod: leaning, sliding, and wall running (shared/hl2mp/hl2mp_movement.h).
 	float GetLeanAmount() const { return m_flLeanAmount; }	// -1 = full left, 1 = full right
 	void SetLeanAmount( float flLean ) { m_flLeanAmount = flLean; }
 	float GetLeanAngle() const;
@@ -126,6 +126,17 @@ public:
 	void SetSliding( bool bSliding ) { m_bSliding = bSliding; }
 	float GetSlideTiltAngle() const;
 	void UpdateSlideTilt();
+	bool IsWallRunning() const { return m_bWallRunning; }
+	void SetWallRunning( bool bWallRunning ) { m_bWallRunning = bWallRunning; }
+	const Vector &GetWallRunNormal() const { return m_vecWallRunNormal; }
+	void SetWallRunNormal( const Vector &vecNormal ) { m_vecWallRunNormal = vecNormal; }
+	float GetWallRunTime() const { return m_flWallRunTime; }
+	void SetWallRunTime( float flTime ) { m_flWallRunTime = flTime; }
+	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
+	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
+	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
+	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
+	float GetWallRunBodyTiltAngle() const;
 	Vector EyePosition() override;
 
 	virtual void PostThink( void );
@@ -172,12 +183,19 @@ private:
 
 	bool m_fIsWalking = false;
 
-	// Mod: leaning and sliding.
+	// Mod: leaning, sliding, and wall running.
 	float m_flLeanAmount = 0.0f;
 	bool m_bSliding = false;
+	bool m_bWallRunning = false;
+	Vector m_vecWallRunNormal = vec3_origin;
+	float m_flWallRunTime = 0.0f;
+	float m_flWallRunCooldown = 0.0f;
+	float m_flWallRunStepDist = 0.0f;
 	QAngle m_angLeanRender;		// Render angles with the lean's roll added.
 	float m_flSlideCameraRoll = 0.0f;
+	float m_flWallRunCameraRoll = 0.0f;
 	float m_flSlideTilt = 0.0f;	// 0 = upright, 1 = fully leaned back into a slide.
+	float m_flWallRunBodyTilt = 0.0f;	// -1..1 body roll away from the wall.
 };
 
 inline C_HL2MP_Player *ToHL2MPPlayer( CBaseEntity *pEntity )

@@ -88,6 +88,7 @@ namespace
 		DECLARE_CLASS( CHL2MPGameMovement, CHL2GameMovement );
 
 		void PlayerMove() override;
+		void FullWalkMove() override;
 		void Friction() override;
 		void OnLand( float flFallVelocity ) override;
 
@@ -97,6 +98,11 @@ namespace
 		void UpdateSlide( CHL2MP_Player *pPlayer );
 		void TryStartSlide( CHL2MP_Player *pPlayer );
 		void PlaySlideSound( CHL2MP_Player *pPlayer, bool bStart );
+		bool CanWallRun( CHL2MP_Player *pPlayer ) const;
+		bool ProbeWall( const Vector &vecDir, float flDist, Vector &vecOutNormal );
+		bool TryStartWallRun( CHL2MP_Player *pPlayer );
+		void StopWallRun( CHL2MP_Player *pPlayer, float flCooldown );
+		bool WallRunMove( CHL2MP_Player *pPlayer );
 	};
 
 	void CHL2MPGameMovement::PlayerMove()
@@ -110,7 +116,7 @@ namespace
 	void CHL2MPGameMovement::UpdateLean( CHL2MP_Player *pPlayer )
 	{
 		float flTarget = 0.0f;
-		if ( pPlayer->IsAlive() && pPlayer->GetMoveType() == MOVETYPE_WALK )
+		if ( pPlayer->IsAlive() && pPlayer->GetMoveType() == MOVETYPE_WALK && !pPlayer->IsWallRunning() )
 		{
 			const bool bLeft = ( mv->m_nButtons & IN_LEANLEFT ) != 0;
 			const bool bRight = ( mv->m_nButtons & IN_LEANRIGHT ) != 0;
@@ -171,8 +177,258 @@ namespace
 		BaseClass::OnLand( flFallVelocity );
 
 		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
+		if ( pPlayer->IsWallRunning() )
+			StopWallRun( pPlayer, 0.0f );
+		pPlayer->SetWallRunCooldown( 0.0f );
+
 		if ( !pPlayer->IsSliding() && ( mv->m_nButtons & IN_DUCK ) )
 			TryStartSlide( pPlayer );
+	}
+
+	bool CHL2MPGameMovement::CanWallRun( CHL2MP_Player *pPlayer ) const
+	{
+		return pPlayer->IsAlive()
+			&& pPlayer->GetMoveType() == MOVETYPE_WALK
+			&& pPlayer->GetGroundEntity() == nullptr
+			&& pPlayer->GetWaterLevel() < WL_Waist
+			&& !( pPlayer->GetFlags() & FL_DUCKING )
+			&& !( mv->m_nButtons & IN_DUCK );
+	}
+
+	bool CHL2MPGameMovement::ProbeWall( const Vector &vecDir, float flDist, Vector &vecOutNormal )
+	{
+		trace_t tr;
+		const Vector vecStart = mv->GetAbsOrigin();
+		const Vector vecEnd = vecStart + vecDir * flDist;
+		TracePlayerBBox( vecStart, vecEnd, MASK_PLAYERSOLID_BRUSHONLY, COLLISION_GROUP_PLAYER_MOVEMENT, tr );
+		if ( tr.fraction >= 1.0f || tr.startsolid )
+			return false;
+
+		if ( fabsf( tr.plane.normal.z ) > HL2MPMovement::WALLRUN_MAX_NORMAL_Z )
+			return false;
+
+		vecOutNormal = tr.plane.normal;
+		vecOutNormal.z = 0.0f;
+		return VectorNormalize( vecOutNormal ) > 0.5f;
+	}
+
+	void CHL2MPGameMovement::StopWallRun( CHL2MP_Player *pPlayer, float flCooldown )
+	{
+		pPlayer->SetWallRunning( false );
+		pPlayer->SetWallRunTime( 0.0f );
+		pPlayer->SetWallRunStepDist( 0.0f );
+		if ( flCooldown > 0.0f )
+			pPlayer->SetWallRunCooldown( gpGlobals->curtime + flCooldown );
+	}
+
+	bool CHL2MPGameMovement::TryStartWallRun( CHL2MP_Player *pPlayer )
+	{
+		if ( !CanWallRun( pPlayer ) )
+			return false;
+
+		if ( mv->m_flForwardMove <= 0.0f )
+			return false;
+
+		const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
+		const float flSpeed2D = mv->m_vecVelocity.Length2D();
+		if ( flSpeed2D < flRunSpeed * HL2MPMovement::WALLRUN_MIN_SPEED_FRACTION )
+			return false;
+
+		if ( mv->m_vecVelocity.z < HL2MPMovement::WALLRUN_MAX_FALL_ATTACH )
+			return false;
+
+		// Require slight ground clearance so stepping off stairs or curbs doesn't trigger a wall run.
+		trace_t trFloor;
+		TracePlayerBBox( mv->GetAbsOrigin(), mv->GetAbsOrigin() - Vector( 0.0f, 0.0f, HL2MPMovement::WALLRUN_MIN_FLOOR_CLEARANCE ),
+			MASK_PLAYERSOLID_BRUSHONLY, COLLISION_GROUP_PLAYER_MOVEMENT, trFloor );
+		if ( trFloor.fraction < 1.0f && !trFloor.startsolid && trFloor.plane.normal.z >= 0.7f )
+			return false;
+
+		// Brief universal grace period after a wall-kick so you cleanly clear the wall.
+		const float flCooldownLeft = pPlayer->GetWallRunCooldown() - gpGlobals->curtime;
+		const float flGraceThreshold = HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN - HL2MPMovement::WALLRUN_ANY_WALL_COOLDOWN;
+		if ( flCooldownLeft > flGraceThreshold )
+			return false;
+
+		Vector vecForward, vecRight;
+		AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, &vecRight, nullptr );
+
+		Vector vecNormal;
+		bool bFound = ProbeWall( vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		if ( !bFound )
+			bFound = ProbeWall( -vecRight, HL2MPMovement::WALLRUN_ATTACH_DIST, vecNormal );
+		if ( !bFound )
+			return false;
+
+		// Can't immediately re-grab the same wall surface after detaching/kicking.
+		if ( flCooldownLeft > 0.0f && DotProduct( vecNormal, pPlayer->GetWallRunNormal() ) > 0.7f )
+			return false;
+
+		// Don't attach if running almost straight into or away from the wall.
+		if ( fabsf( DotProduct( vecForward, vecNormal ) ) > 0.75f )
+			return false;
+
+		// Compute tangent along the wall matching where the player is looking/moving.
+		Vector vecTangent( -vecNormal.y, vecNormal.x, 0.0f );
+		if ( DotProduct( vecTangent, vecForward ) < 0.0f )
+			vecTangent = -vecTangent;
+
+		const float flTargetSpeed = MAX( flSpeed2D, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+		mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed;
+		mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed;
+		mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z * 0.5f, 25.0f );
+
+		pPlayer->SetWallRunning( true );
+		pPlayer->SetWallRunNormal( vecNormal );
+		pPlayer->SetWallRunTime( 0.0f );
+		pPlayer->SetWallRunStepDist( 0.0f );
+		player->m_Local.m_flFallVelocity = 0.0f;
+
+		Vector vecOrigin = mv->GetAbsOrigin();
+		pPlayer->PlayStepSound( vecOrigin, nullptr, 0.75f, true );
+		return true;
+	}
+
+	bool CHL2MPGameMovement::WallRunMove( CHL2MP_Player *pPlayer )
+	{
+		if ( !CanWallRun( pPlayer ) || mv->m_flForwardMove <= 0.0f )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return false;
+		}
+
+		// Probe directly into the current wall normal so the player can freely turn to aim/shoot.
+		Vector vecWallNormal;
+		if ( !ProbeWall( -pPlayer->GetWallRunNormal(), HL2MPMovement::WALLRUN_STICK_DIST, vecWallNormal ) )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return false;
+		}
+		pPlayer->SetWallRunNormal( vecWallNormal );
+
+		const float flTime = pPlayer->GetWallRunTime() + gpGlobals->frametime;
+		if ( flTime >= HL2MPMovement::WALLRUN_MAX_DURATION )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return false;
+		}
+		pPlayer->SetWallRunTime( flTime );
+
+		Vector vecForward;
+		AngleVectors( QAngle( 0.0f, mv->m_vecViewAngles[YAW], 0.0f ), &vecForward, nullptr, nullptr );
+
+		// Looking almost straight away from the wall detaches intuitively.
+		if ( DotProduct( vecForward, vecWallNormal ) > 0.78f )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return false;
+		}
+
+		// Wall tangent aligned with player's current motion (or look direction).
+		Vector vecTangent( -vecWallNormal.y, vecWallNormal.x, 0.0f );
+		Vector vecHorizVel( mv->m_vecVelocity.x, mv->m_vecVelocity.y, 0.0f );
+		const Vector &vecRef = vecHorizVel.LengthSqr() > 1.0f ? vecHorizVel : vecForward;
+		if ( DotProduct( vecTangent, vecRef ) < 0.0f )
+			vecTangent = -vecTangent;
+
+		const float flRunSpeed = HL2MPMovement::GetRunSpeed( pPlayer );
+
+		// Space while wall running triggers a Titanfall-style wall-kick jump!
+		if ( ( mv->m_nButtons & IN_JUMP ) && !( mv->m_nOldButtons & IN_JUMP ) )
+		{
+			mv->m_nOldButtons |= IN_JUMP;
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+
+			const float flBoostedForward = MIN(
+				MAX( vecHorizVel.Length2D(), flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST ) + HL2MPMovement::WALLRUN_KICK_FORWARD_BOOST,
+				flRunSpeed * HL2MPMovement::WALLRUN_MAX_SPEED_FRACTION );
+
+			// Blend kick direction between wall tangent and where the player is looking.
+			Vector vecKickDir = vecTangent + vecForward * 0.35f;
+			vecKickDir.z = 0.0f;
+			if ( VectorNormalize( vecKickDir ) < 0.1f )
+				vecKickDir = vecTangent;
+
+			mv->m_vecVelocity.x = vecKickDir.x * flBoostedForward + vecWallNormal.x * HL2MPMovement::WALLRUN_KICK_OUT;
+			mv->m_vecVelocity.y = vecKickDir.y * flBoostedForward + vecWallNormal.y * HL2MPMovement::WALLRUN_KICK_OUT;
+			mv->m_vecVelocity.z = MAX( mv->m_vecVelocity.z, HL2MPMovement::WALLRUN_KICK_UP );
+
+			player->m_Local.m_flFallVelocity = 0.0f;
+			player->SetAnimation( PLAYER_JUMP );
+			Vector vecOrigin = mv->GetAbsOrigin();
+			pPlayer->PlayStepSound( vecOrigin, nullptr, 0.9f, true );
+			return false;
+		}
+
+		if ( !( mv->m_nButtons & IN_JUMP ) )
+			mv->m_nOldButtons &= ~IN_JUMP;
+
+		// Maintain brisk horizontal speed along the wall (preserving higher chain momentum).
+		const float flAlongSpeed = DotProduct( vecHorizVel, vecTangent );
+		const float flTargetSpeed = MAX( flAlongSpeed, flRunSpeed * HL2MPMovement::WALLRUN_SPEED_BOOST );
+
+		// Gentle vertical arc: slight lift at the start, gradually easing into a mild descent near the end.
+		const float flProgress = clamp( flTime / HL2MPMovement::WALLRUN_MAX_DURATION, 0.0f, 1.0f );
+		const float flTargetZ = 18.0f - 78.0f * flProgress * flProgress;
+		const float flNewZ = Approach( flTargetZ, mv->m_vecVelocity.z, 900.0f * gpGlobals->frametime );
+
+		// Slight inward velocity keeps the hull snug against curved/segmented walls during TryPlayerMove.
+		mv->m_vecVelocity.x = vecTangent.x * flTargetSpeed - vecWallNormal.x * 20.0f;
+		mv->m_vecVelocity.y = vecTangent.y * flTargetSpeed - vecWallNormal.y * 20.0f;
+		mv->m_vecVelocity.z = flNewZ;
+
+		const Vector vecOldOrigin = mv->GetAbsOrigin();
+		TryPlayerMove();
+		CategorizePosition();
+		CheckVelocity();
+
+		// Remove inward stick bias after movement.
+		const float flInward = DotProduct( mv->m_vecVelocity, vecWallNormal );
+		if ( flInward < 0.0f )
+		{
+			mv->m_vecVelocity.x -= vecWallNormal.x * flInward;
+			mv->m_vecVelocity.y -= vecWallNormal.y * flInward;
+		}
+
+		// Running into a corner/obstruction ends the wall run cleanly.
+		const float flMoved2D = ( mv->GetAbsOrigin() - vecOldOrigin ).Length2D();
+		if ( pPlayer->GetGroundEntity() != nullptr || ( gpGlobals->frametime > 0.0f && flMoved2D / gpGlobals->frametime < flRunSpeed * 0.25f ) )
+		{
+			StopWallRun( pPlayer, HL2MPMovement::WALLRUN_SAME_WALL_COOLDOWN );
+			return true;
+		}
+
+		player->m_Local.m_flFallVelocity = 0.0f;
+
+		const float flStepDist = pPlayer->GetWallRunStepDist() + flMoved2D;
+		if ( flStepDist >= HL2MPMovement::WALLRUN_STEP_DIST )
+		{
+			pPlayer->SetWallRunStepDist( flStepDist - HL2MPMovement::WALLRUN_STEP_DIST );
+			Vector vecOrigin = mv->GetAbsOrigin();
+			pPlayer->PlayStepSound( vecOrigin, nullptr, 0.65f, true );
+		}
+		else
+		{
+			pPlayer->SetWallRunStepDist( flStepDist );
+		}
+
+		return true;
+	}
+
+	void CHL2MPGameMovement::FullWalkMove()
+	{
+		CHL2MP_Player *pPlayer = GetHL2MPPlayer();
+
+		if ( !pPlayer->IsWallRunning() )
+			TryStartWallRun( pPlayer );
+
+		if ( pPlayer->IsWallRunning() )
+		{
+			if ( WallRunMove( pPlayer ) )
+				return;
+		}
+
+		BaseClass::FullWalkMove();
 	}
 
 	void CHL2MPGameMovement::TryStartSlide( CHL2MP_Player *pPlayer )
