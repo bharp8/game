@@ -35,8 +35,8 @@ WeaponData
 
 		"inaccuracy_stand"	"0.3"
 		"inaccuracy_crouch"	"0.2"
-		"inaccuracy_move"	"9"	// at full run speed; none at crouch-walk speed
-		"inaccuracy_air"	"12"
+		"inaccuracy_move"	"3"	// reduced so running, sliding, and wall-running stay usable
+		"inaccuracy_air"	"4"
 		"inaccuracy_fire"	"0.08"	// per shot into the spray
 
 		// Where each shot lands relative to the crosshair: "<up> <right>"

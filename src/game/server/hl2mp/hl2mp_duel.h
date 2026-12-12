@@ -27,7 +27,13 @@ void HonorDuel_OpenMenu( CBasePlayer *pChallenger );
 bool HonorDuel_MenuSelect( CBasePlayer *pPlayer, int iSlot );
 
 /// Whether the victim can be hurt by the attacker because of a duel, or nullopt if duels don't decide it.
-/// Duelists can always hurt each other (even teammates), and can't hurt or be hurt by anyone else.
+/// Duelists can always hurt each other (even teammates), and nobody in the spectator stands can take or deal damage.
 std::optional<bool> HonorDuel_CanTakeDamage( CBasePlayer *pVictim, CBaseEntity *pAttacker );
+
+/// True while an honor duel is in progress.
+bool HonorDuel_IsActive();
+
+/// Teleports non-duelist players who spawn mid-duel straight into the spectator stands.
+void HonorDuel_PlayerSpawn( CBasePlayer *pPlayer );
 
 #endif // HL2MP_DUEL_H

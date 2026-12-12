@@ -16,6 +16,7 @@
 #include "iclientmode.h"
 #include "c_playerresource.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_gamemodes.h"
 #include <KeyValues.h>
 #include <vgui/ILocalize.h>
 #include <vgui/ISurface.h>
@@ -115,7 +116,7 @@ private:
 	};
 
 	void BuildRows();
-	bool ShowPoints() const { return gpGlobals->curtime - m_flPointsTime < POINTS_SHOW_TIME; }
+	bool ShowPoints() const { return HL2MP_GetGameMode() != GameMode::FFA && gpGlobals->curtime - m_flPointsTime < POINTS_SHOW_TIME; }
 	void AllRows( std::vector<const Row *> &rows ) const;
 
 	std::vector<Entry> m_Entries;

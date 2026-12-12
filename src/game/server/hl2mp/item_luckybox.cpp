@@ -17,6 +17,7 @@
 #include "ammodef.h"
 #include "weapon_parse.h"
 #include "nav_mesh.h"
+#include "explode.h"
 
 #include <algorithm>
 #include <string>
@@ -372,5 +373,85 @@ void CLuckyBox::BoxTouch( CBaseEntity *pOther )
 
 	g_LuckyBoxSystem.OnBoxPickedUp();
 	SetTouch( nullptr );
+	UTIL_Remove( this );
+}
+
+//-----------------------------------------------------------------------------
+// Mimic Lucky Box (item_mimicbox): placed by a player via weapon_mimicbox.
+// Looks nearly identical to a real Lucky Box with a subtle green tint; arms
+// after 2 seconds and detonates like a lethal frag grenade on whoever opens it.
+//-----------------------------------------------------------------------------
+class CMimicBox : public CBaseAnimating
+{
+	DECLARE_CLASS( CMimicBox, CBaseAnimating );
+	DECLARE_DATADESC();
+
+public:
+	void Precache() override;
+	void Spawn() override;
+	void SetPlacer( CBasePlayer *pPlacer ) { m_hPlacer = pPlacer; }
+
+private:
+	void BoxTouch( CBaseEntity *pOther );
+
+	float m_flArmTime = 0.0f;
+	CHandle<CBasePlayer> m_hPlacer;
+};
+
+LINK_ENTITY_TO_CLASS( item_mimicbox, CMimicBox );
+PRECACHE_REGISTER( item_mimicbox );
+
+BEGIN_DATADESC( CMimicBox )
+	DEFINE_ENTITYFUNC( BoxTouch ),
+END_DATADESC()
+
+void MimicBox_SetPlacer( CBaseEntity *pEntity, CBasePlayer *pPlacer )
+{
+	if ( CMimicBox *pBox = dynamic_cast<CMimicBox *>( pEntity ) )
+		pBox->SetPlacer( pPlacer );
+}
+
+void CMimicBox::Precache()
+{
+	PrecacheModel( BOX_MODEL );
+	UTIL_PrecacheOther( "env_explosion" );
+}
+
+void CMimicBox::Spawn()
+{
+	Precache();
+	SetModel( BOX_MODEL );
+
+	// Subtle tell: slight green tint noticeable up close.
+	SetRenderColor( 185, 255, 185 );
+
+	SetAbsOrigin( GetAbsOrigin() + Vector( 0, 0, FLOAT_HEIGHT ) );
+	SetMoveType( MOVETYPE_NOCLIP );
+	SetLocalAngularVelocity( QAngle( 0, SPIN_SPEED, 0 ) );
+
+	SetSolid( SOLID_BBOX );
+	AddSolidFlags( FSOLID_NOT_SOLID | FSOLID_TRIGGER );
+	CollisionProp()->UseTriggerBounds( true, PICKUP_BLOAT );
+
+	m_flArmTime = gpGlobals->curtime + 2.0f;
+	SetTouch( &CMimicBox::BoxTouch );
+}
+
+void CMimicBox::BoxTouch( CBaseEntity *pOther )
+{
+	if ( gpGlobals->curtime < m_flArmTime )
+		return;
+
+	CBasePlayer *pPlayer = ToBasePlayer( pOther );
+	if ( !pPlayer || !pPlayer->IsAlive() || IsMarkedForDeletion() )
+		return;
+
+	SetTouch( nullptr );
+	ClientPrint( pPlayer, HUD_PRINTCENTER, "It was a mimic!" );
+
+	// Frag-style lethal blast (260 dmg / 280 radius kills even 100 HP + 100 armor point-blank).
+	CBaseEntity *pAttacker = m_hPlacer.Get() ? static_cast<CBaseEntity *>( m_hPlacer.Get() ) : static_cast<CBaseEntity *>( pPlayer );
+	ExplosionCreate( GetAbsOrigin(), vec3_angle, pAttacker, 260, 280, 0, 0.0f, this );
+
 	UTIL_Remove( this );
 }

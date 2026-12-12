@@ -20,6 +20,8 @@
 #include "ienginevgui.h"
 #include "c_rhythm_minigame.h"
 #include "hl2mp_fps_leaderboard.h"	// Mod
+#include "hl2mp_pause.h"			// Mod
+#include "hl2mp_book.h"				// Mod
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -125,6 +127,51 @@ void ClientModeHL2MPNormal::Init()
 	{
 		Warning( "Couldn't load combine panel scheme!\n" );
 	}
+
+	// Mod: enable the developer console by default so ~ works on release installs without -console.
+	ConVarRef con_enable( "con_enable" );
+	if ( con_enable.IsValid() )
+		con_enable.SetValue( 1 );
+}
+
+namespace
+{
+	// Mod: runs after valve.rc / config.cfg execute so an existing config.cfg cannot leave con_enable at 0.
+	class CConsoleEnablerSystem : public CAutoGameSystemPerFrame
+	{
+	public:
+		CConsoleEnablerSystem() : CAutoGameSystemPerFrame( "CConsoleEnablerSystem" ) {}
+
+		void EnsureConsoleEnabled()
+		{
+			ConVarRef con_enable( "con_enable" );
+			if ( con_enable.IsValid() && !con_enable.GetBool() )
+				con_enable.SetValue( 1 );
+
+			if ( engine )
+			{
+				const char *pszBind = engine->Key_LookupBinding( "toggleconsole" );
+				if ( !pszBind || !pszBind[0] )
+					engine->ClientCmd_Unrestricted( "bind \"`\" toggleconsole\n" );
+			}
+		}
+
+		void PostInit() override { EnsureConsoleEnabled(); }
+
+		void Update( float ) override
+		{
+			if ( !m_bApplied )
+			{
+				m_bApplied = true;
+				EnsureConsoleEnabled();
+			}
+		}
+
+	private:
+		bool m_bApplied = false;
+	};
+
+	CConsoleEnablerSystem g_ConsoleEnablerSystem;
 }
 
 
@@ -133,6 +180,23 @@ void ClientModeHL2MPNormal::Init()
 //-----------------------------------------------------------------------------
 int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *pszCurrentBinding )
 {
+	// Mod: Deadlock-style match pause on P (also works if the player has an older config.cfg without a bind for P).
+	if ( !engine->Con_IsVisible() && !enginevgui->IsGameUIVisible() )
+	{
+		const bool bPauseBound = pszCurrentBinding && !Q_stricmp( pszCurrentBinding, HL2MPPause::COMMAND );
+		const bool bDefaultOrUnboundP = keynum == KEY_P && ( !pszCurrentBinding || !pszCurrentBinding[0]
+			|| !Q_stricmp( pszCurrentBinding, "headtrack_reset_home_pos" ) );
+		if ( bPauseBound || bDefaultOrUnboundP )
+		{
+			if ( down )
+				engine->ServerCmd( HL2MPPause::COMMAND );
+			return 0;
+		}
+	}
+
+	if ( !engine->Con_IsVisible() && FieldGuide_IsOpen() )
+		return FieldGuide_KeyInput( down, keynum, pszCurrentBinding );
+
 	if ( !engine->Con_IsVisible() && Rhythm::IsMinigameActive() )
 	{
 		const int result = Rhythm::MinigameKeyInput( down, keynum, pszCurrentBinding );
@@ -148,7 +212,7 @@ int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *
 //-----------------------------------------------------------------------------
 void ClientModeHL2MPNormal::OverrideMouseInput( float *x, float *y )
 {
-	if ( Rhythm::IsMinigameTakingOverInput() )
+	if ( Rhythm::IsMinigameTakingOverInput() || FieldGuide_IsOpen() )
 	{
 		*x = 0.0f;
 		*y = 0.0f;

@@ -7,6 +7,7 @@
 #include "cbase.h"
 #include "weapon_hl2mpbasehlmpcombatweapon.h"
 #include "hl2mp_player.h"
+#include "hl2mp_leadedghost.h"	// Mod
 #include "globalstate.h"
 #include "game.h"
 #include "gamerules.h"
@@ -28,6 +29,9 @@
 
 #include "ilagcompensationmanager.h"
 #include "hl2mp_movement.h"
+#include "hl2mp_duel.h"
+#include "hl2mp_book.h"
+#include "hl2mp_portal.h"	// Mod
 
 int g_iLastCitizenModel = 0;
 int g_iLastCombineModel = 0;
@@ -47,10 +51,11 @@ LINK_ENTITY_TO_CLASS( player, CHL2MP_Player );
 LINK_ENTITY_TO_CLASS( info_player_combine, CPointEntity );
 LINK_ENTITY_TO_CLASS( info_player_rebel, CPointEntity );
 
-// Spawn points used by Counter-Strike: Source maps. Registering them lets those
+// Spawn points used by Counter-Strike: Source and Garry's Mod maps. Registering them lets those
 // maps load their spawns so EntSelectSpawnPoint() can fall back to them.
 LINK_ENTITY_TO_CLASS( info_player_terrorist, CPointEntity );
 LINK_ENTITY_TO_CLASS( info_player_counterterrorist, CPointEntity );
+LINK_ENTITY_TO_CLASS( gmod_player_start, CPointEntity );
 
 // specific to the local player
 BEGIN_SEND_TABLE_NOBASE( CHL2MP_Player, DT_HL2MPLocalPlayerExclusive )
@@ -97,9 +102,19 @@ IMPLEMENT_SERVERCLASS_ST(CHL2MP_Player, DT_HL2MP_Player)
 	SendPropInt( SENDINFO( m_iSpawnInterpCounter), 4 ),
 	SendPropInt( SENDINFO( m_iPlayerSoundType), 3 ),
 
-	// Mod: leaning and sliding. Full precision so the client's prediction matches exactly.
+	// Mod: leaning, sliding, and wall running. Full precision so the client's prediction matches exactly.
 	SendPropFloat( SENDINFO( m_flLeanAmount ), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO( m_bSliding ) ),
+	SendPropBool( SENDINFO( m_bWallRunning ) ),
+	SendPropBool( SENDINFO( m_bDoubleJumped ) ),
+	SendPropFloat( SENDINFO( m_flDoubleJumpReadyTime ), 0, SPROP_NOSCALE ),
+	SendPropVector( SENDINFO( m_vecWallRunNormal ), -1, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunTime ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunStallTime ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunCooldown ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunAirPeakSpeed ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flWallRunAirPeakTime ), 0, SPROP_NOSCALE ),
+	SendPropTime( SENDINFO( m_flLeadedGhostEndTime ) ),
 	
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseFlex", "m_viewtarget" ),
@@ -259,6 +274,7 @@ void CHL2MP_Player::GiveDefaultItems( void )
 	GiveNamedItem( "weapon_knife" );
 	GiveNamedItem( "weapon_pistol" );
 	GiveNamedItem( "weapon_ak47" );
+	GiveNamedItem( "weapon_book" );
 
 	const char *szDefaultWeaponName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_defaultweapon" );
 
@@ -332,10 +348,22 @@ void CHL2MP_Player::Spawn(void)
 	m_flNextModelChangeTime = 0.0f;
 	m_flNextTeamChangeTime = 0.0f;
 
-	// Mod: stand upright and stop any slide.
+	// Mod: stand upright and stop any slide or wall run.
 	m_flLeanAmount = 0.0f;
 	m_bSliding = false;
+	m_bWallRunning = false;
+	m_bDoubleJumped = false;
+	m_flDoubleJumpReadyTime = 0.0f;
+	m_vecWallRunNormal = vec3_origin;
+	m_flWallRunTime = 0.0f;
+	m_flWallRunStallTime = 0.0f;
+	m_flWallRunCooldown = 0.0f;
+	m_flWallRunAirPeakSpeed = 0.0f;
+	m_flWallRunAirPeakTime = 0.0f;
+	m_flWallRunStepDist = 0.0f;
+	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
+	FieldGuide_Close( this, false );
 
 	PickDefaultSpawnTeam();
 
@@ -357,6 +385,8 @@ void CHL2MP_Player::Spawn(void)
 	m_nRenderFX = kRenderNormal;
 
 	m_Local.m_iHideHUD = 0;
+
+	HonorDuel_PlayerSpawn( this );	// Mod: late respawns during a duel join the spectator stands
 	
 	AddFlag(FL_ONGROUND); // set the player on the ground at the start of the round.
 
@@ -378,6 +408,7 @@ void CHL2MP_Player::Spawn(void)
 	SetPlayerUnderwater(false);
 
 	m_bReady = false;
+	LeadedGhost_OnPlayerSpawn( this );	// Mod: persist active Leaded Ghost weight across respawn
 }
 
 bool CHL2MP_Player::ValidatePlayerModel( const char *pModel )
@@ -545,6 +576,7 @@ void CHL2MP_Player::SetPlayerModel( void )
 
 	SetModel( szModelName );
 	SetupPlayerSoundsByModel( szModelName );
+	SetRenderColor( 255, 255, 255 );	// Mod: clear any Red/Blue team tint in FFA
 
 	m_flNextModelChangeTime = gpGlobals->curtime + MODEL_CHANGE_INTERVAL;
 }
@@ -814,7 +846,7 @@ void CHL2MP_Player::SetAnimation( PLAYER_ANIM playerAnim )
 	}
 	else if ( playerAnim == PLAYER_IDLE || playerAnim == PLAYER_WALK )
 	{
-		if ( !( GetFlags() & FL_ONGROUND ) && GetActivity( ) == ACT_HL2MP_JUMP )	// Still jumping
+		if ( !IsWallRunning() && !( GetFlags() & FL_ONGROUND ) && GetActivity( ) == ACT_HL2MP_JUMP )	// Still jumping
 		{
 			idealActivity = GetActivity( );
 		}
@@ -1316,9 +1348,20 @@ void CHL2MP_Player::DetonateTripmines( void )
 
 void CHL2MP_Player::Event_Killed( const CTakeDamageInfo &info )
 {
-	// Mod: stop the slide sound, which loops.
+	// Mod: stop the slide sound (which loops) and clear wall-run state.
 	m_bSliding = false;
+	m_bWallRunning = false;
+	m_bDoubleJumped = false;
+	m_flDoubleJumpReadyTime = 0.0f;
+	m_flWallRunTime = 0.0f;
+	m_flWallRunStallTime = 0.0f;
+	m_flWallRunCooldown = 0.0f;
+	m_flWallRunAirPeakSpeed = 0.0f;
+	m_flWallRunAirPeakTime = 0.0f;
+	m_flWallRunStepDist = 0.0f;
+	m_flWallRunBodyTilt = 0.0f;
 	StopSound( HL2MPMovement::SLIDE_SOUND );
+	FieldGuide_Close( this, false );
 
 	//update damage info with our accumulated physics force
 	CTakeDamageInfo subinfo = info;
@@ -1462,6 +1505,16 @@ CBaseEntity* CHL2MP_Player::EntSelectSpawnPoint( void )
 		if ( bHasT || bHasCT )
 		{
 			pSpawnpointName = bUseCT ? "info_player_counterterrorist" : "info_player_terrorist";
+			pLastSpawnPoint = g_pLastSpawn;
+		}
+		else if ( gEntList.FindEntityByClassname( NULL, "gmod_player_start" ) != NULL )
+		{
+			pSpawnpointName = "gmod_player_start";
+			pLastSpawnPoint = g_pLastSpawn;
+		}
+		else if ( gEntList.FindEntityByClassname( NULL, "info_player_start" ) != NULL )
+		{
+			pSpawnpointName = "info_player_start";
 			pLastSpawnPoint = g_pLastSpawn;
 		}
 	}
@@ -1760,6 +1813,8 @@ void CHL2MP_Player::State_Enter_ACTIVE()
 	// RemoveSolidFlags( FSOLID_NOT_SOLID );
 	
 	m_Local.m_iHideHUD = 0;
+
+	HonorDuel_PlayerSpawn( this );	// Mod: late respawns during a duel join the spectator stands
 }
 
 
@@ -1839,17 +1894,18 @@ void CHL2MP_Player::ReduceTimers( CMoveData *mv )
 }
 
 //-----------------------------------------------------------------------------
-// Mod: lean and slide tilt the whole body on its feet, so tilt the bones (and with them the hitboxes).
+// Mod: lean, wall run, and slide tilt the whole body on its feet, so tilt the bones (and with them the hitboxes).
 //-----------------------------------------------------------------------------
 void CHL2MP_Player::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
 	BaseClass::SetupBones( pBoneToWorld, boneMask );
 
 	CStudioHdr *pStudioHdr = GetModelPtr();
-	if ( ( m_flLeanAmount == 0.0f && m_flSlideTilt == 0.0f ) || !pStudioHdr )
+	const float flBodyRoll = GetLeanAngle() + GetWallRunBodyTiltAngle();
+	if ( ( flBodyRoll == 0.0f && m_flSlideTilt == 0.0f ) || !pStudioHdr )
 		return;
 
-	const matrix3x4_t tilt = HL2MPMovement::LeanTransform( GetAbsOrigin(), GetAbsAngles()[YAW], GetLeanAngle(), GetSlideTiltAngle() );
+	const matrix3x4_t tilt = HL2MPMovement::LeanTransform( GetAbsOrigin(), GetAbsAngles()[YAW], flBodyRoll, GetSlideTiltAngle() );
 	for ( int i = 0; i < pStudioHdr->numbones(); ++i )
 	{
 		if ( !( pStudioHdr->boneFlags( i ) & boneMask ) )
@@ -1858,4 +1914,10 @@ void CHL2MP_Player::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 		const matrix3x4_t bone = pBoneToWorld[i];
 		ConcatTransforms( tilt, bone, pBoneToWorld[i] );
 	}
+}
+
+void CHL2MP_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize )
+{
+	BaseClass::SetupVisibility( pViewEntity, pvs, pvssize );
+	HL2MPPortal_AddPVSForPlayer( this );
 }

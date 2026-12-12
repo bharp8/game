@@ -799,4 +799,36 @@
 		"visible"	"1"
 		"enabled"	"1"
 	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudMatchPause
+	{
+		"fieldName"	"HudMatchPause"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudFieldGuide
+	{
+		"fieldName"	"HudFieldGuide"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudHardpoint
+	{
+		"fieldName"	"HudHardpoint"
+		"visible"	"1"
+		"enabled"	"1"
+	}
+
+	// Mod: sized in code; listed so the HUD finds it.
+	HudLeadedGhost
+	{
+		"fieldName"	"HudLeadedGhost"
+		"visible"	"1"
+		"enabled"	"1"
+	}
 }

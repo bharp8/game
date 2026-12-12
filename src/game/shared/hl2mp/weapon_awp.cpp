@@ -51,13 +51,13 @@ namespace
 	constexpr float PUNCH_PITCH = -2.0f;	///< View kick per shot.
 	constexpr float SCOPED_RUN_SPEED = 165.0f;	///< CS:S 150, +10% like the other run speeds.
 
-	// Spread, from the CS:S AWP. Speeds are CS:S +10% to match this mod's movement.
-	constexpr float SPREAD_AIR = 0.85f;
-	constexpr float SPREAD_RUN = 0.25f;		///< Faster than RUN_SPEED_THRESHOLD.
-	constexpr float SPREAD_MOVE = 0.1f;		///< Faster than MOVE_SPEED_THRESHOLD.
+	// Spread: lessened from CS:S AWP so moving, sliding, and midair/wall-run shots feel viable.
+	constexpr float SPREAD_AIR = 0.20f;
+	constexpr float SPREAD_RUN = 0.08f;		///< Faster than RUN_SPEED_THRESHOLD.
+	constexpr float SPREAD_MOVE = 0.03f;	///< Faster than MOVE_SPEED_THRESHOLD.
 	constexpr float SPREAD_CROUCH = 0.0f;
 	constexpr float SPREAD_STAND = 0.001f;
-	constexpr float SPREAD_UNSCOPED = 0.08f;	///< Added when not fully zoomed in.
+	constexpr float SPREAD_UNSCOPED = 0.045f;	///< Added when not fully zoomed in.
 	constexpr float RUN_SPEED_THRESHOLD = 154.0f;
 	constexpr float MOVE_SPEED_THRESHOLD = 11.0f;
 

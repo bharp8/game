@@ -168,6 +168,8 @@ public:
 	/// Ignored outside of a round. Reaching the score limit wins the round. A label shows in a popup
 	/// under the team's score; without one the score just changes.
 	void AddTeamPoints( int iTeam, int iPoints, const char *pszLabel = nullptr );
+	void StartNewMatch();						///< Mod: resets match & map cleanly (used by gamemode command).
+	void EndFFAMatch( CBasePlayer *pWinner );	///< Mod: ends a single-round FFA match (nullptr = draw).
 #endif
 	void	CheckAllPlayersReady( void );
 

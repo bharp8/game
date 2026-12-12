@@ -6,6 +6,7 @@
 //=============================================================================//
 #include "cbase.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_gamemodes.h"	// Mod
 #include "viewport_panel_names.h"
 #include "gameeventdefs.h"
 #include <KeyValues.h>
@@ -35,7 +36,11 @@
 	#include "hl2mp_cvars.h"
 	#include "hl2mp_fps_leaderboard.h"
 	#include "hl2mp_duel.h"
+	#include "hl2mp_swap.h"
 	#include "hl2mp_announcer.h"
+	#include "hl2mp_pause.h"
+	#include "hl2mp_book.h"
+	#include "hl2mp_leadedghost.h"	// Mod
 
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
@@ -211,9 +216,10 @@ CHL2MPRules::CHL2MPRules()
 		g_Teams.AddToTail( pTeam );
 	}
 
-	// Mod: every map is Red vs Blue rounds.
-	teamplay.SetValue( 1 );
-	m_bTeamPlayEnabled = true;
+	// Mod: teamplay matches the active gamemode (TDM / Hardpoint = teamplay, FFA = solo).
+	const bool bTeamplay = HL2MP_GetGameMode() != GameMode::FFA;
+	teamplay.SetValue( bTeamplay ? 1 : 0 );
+	m_bTeamPlayEnabled = bTeamplay;
 	m_iRoundState = static_cast<int>( RoundState::NotStarted );
 	m_flIntermissionEndTime = 0.0f;
 	m_flGameStartTime = 0;
@@ -310,17 +316,28 @@ void CHL2MPRules::PlayerKilled( CBasePlayer *pVictim, const CTakeDamageInfo &inf
 		return;
 	BaseClass::PlayerKilled( pVictim, info );
 
-	// Mod: team points. Suicides and deaths to the world don't count.
+	// Mod: points by gamemode. Suicides and deaths to the world don't count.
 	CBasePlayer *pScorer = GetDeathScorer( info.GetAttacker(), info.GetInflictor(), pVictim );
 	if ( pScorer && pScorer != pVictim )
 	{
-		const bool bEnemy = pScorer->GetTeamNumber() != pVictim->GetTeamNumber();
-		if ( bEnemy )
-			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::ENEMY_KILL, "ENEMY KILL" );
+		const GameMode mode = HL2MP_GetGameMode();
+		if ( mode == GameMode::FFA )
+		{
+			FFA_AddPlayerPoints( pScorer, HL2MPPoints::ENEMY_KILL, "KILL" );
+		}
 		else
 		{
-			AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::TEAM_KILL, "CAIN TAX" );	// friendly fire
-			Announcer_Play( "Announcer.CainTax" );
+			const bool bEnemy = pScorer->GetTeamNumber() != pVictim->GetTeamNumber();
+			if ( bEnemy )
+			{
+				if ( mode != GameMode::Hardpoint )
+					AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::ENEMY_KILL, "ENEMY KILL" );
+			}
+			else
+			{
+				AddTeamPoints( pScorer->GetTeamNumber(), HL2MPPoints::TEAM_KILL, "CAIN TAX" );	// friendly fire
+				Announcer_Play( "Announcer.CainTax" );
+			}
 		}
 		Announcer_PlayerKilled( pScorer, pVictim );
 	}
@@ -387,6 +404,8 @@ void CHL2MPRules::GoToIntermission( void )
 	if ( g_fGameOver )
 		return;
 
+	MatchPause_OnRoundEnd();	// Mod
+	FieldGuide_CloseAll( false );	// Mod
 	g_fGameOver = true;
 
 	m_flIntermissionEndTime = gpGlobals->curtime + mp_chattime.GetInt();
@@ -648,6 +667,10 @@ void CHL2MPRules::ClientDisconnected( edict_t *pClient )
 
 	CBasePlayer *pPlayer = (CBasePlayer *)CBaseEntity::Instance( pClient );
 	Announcer_PlayerLeft( pPlayer );	// Mod
+	MatchPause_ClientDisconnected( pPlayer );	// Mod
+	SwapMirror_ClientDisconnected( pPlayer );	// Mod
+	FieldGuide_Close( pPlayer, false );	// Mod
+	Gamemodes_ClientDisconnected( pPlayer );	// Mod
 	if ( pPlayer )
 	{
 		// Remove the player from his team
@@ -847,11 +870,8 @@ int CHL2MPRules::PlayerRelationship( CBaseEntity *pPlayer, CBaseEntity *pTarget 
 }
 
 const char *CHL2MPRules::GetGameDescription( void )
-{ 
-	if ( IsTeamplay() )
-		return "Team Deathmatch"; 
-
-	return "Deathmatch"; 
+{
+	return HL2MP_GetGameModeName( HL2MP_GetGameMode() );
 } 
 
 bool CHL2MPRules::IsConnectedUserInfoChangeAllowed( CBasePlayer *pPlayer )
@@ -880,6 +900,8 @@ void CHL2MPRules::Precache( void )
 	CBaseEntity::PrecacheScriptSound( "AlyxEmp.Charge" );
 #ifdef GAME_DLL
 	Announcer_Precache();	// Mod
+	Gamemodes_Precache();	// Mod
+	LeadedGhost_Precache();	// Mod
 #endif
 }
 
@@ -944,8 +966,21 @@ bool CHL2MPRules::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 bool CHL2MPRules::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 {
 #ifndef CLIENT_DLL
-	// Mod: picks from the honor duel's player menu. Checked first because CTeamplayRules swallows "menuselect".
-	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 && HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+	// Mod: picks from the honor duel's or swap mirror's player menu. Checked first because CTeamplayRules swallows "menuselect".
+	if ( FStrEq( args[0], "menuselect" ) && args.ArgC() >= 2 )
+	{
+		if ( HonorDuel_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+			return true;
+		if ( SwapMirror_MenuSelect( ToBasePlayer( pEdict ), atoi( args[1] ) ) )
+			return true;
+	}
+
+	// Mod: Deadlock-style match pause (P key / match_pause).
+	if ( MatchPause_ClientCommand( ToBasePlayer( pEdict ), args ) )
+		return true;
+
+	// Mod: closing the Field Guide book unfreezes the reader.
+	if ( FieldGuide_ClientCommand( ToBasePlayer( pEdict ), args ) )
 		return true;
 
 	if( BaseClass::ClientCommand( pEdict, args ) )

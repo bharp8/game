@@ -10,6 +10,7 @@
 
 #include "cbase.h"
 #include "hl2mp_gamerules.h"
+#include "hl2mp_gamemodes.h"
 
 #ifdef CLIENT_DLL
 #include "c_team.h"
@@ -18,7 +19,11 @@
 #endif
 
 #ifndef CLIENT_DLL
+#include "game.h"
 #include "hl2mp_announcer.h"
+#include "hl2mp_pause.h"
+#include "hl2mp_book.h"
+#include "hl2mp_leadedghost.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -86,9 +91,23 @@ void CHL2MPRules::RoundThink()
 	case RoundState::Playing:
 		if ( gpGlobals->curtime >= m_flRoundStateEndTime )
 		{
-			const int iRed = GetGlobalTeam( TEAM_RED )->GetScore();
-			const int iBlue = GetGlobalTeam( TEAM_BLUE )->GetScore();
-			EndRound( iRed > iBlue ? TEAM_RED : iBlue > iRed ? TEAM_BLUE : TEAM_UNASSIGNED );
+			if ( HL2MP_GetGameMode() == GameMode::FFA )
+			{
+				int iTopScore = 0;
+				bool bTied = false;
+				CBasePlayer *pLeader = FFA_GetLeader( iTopScore, bTied );
+				EndFFAMatch( bTied ? nullptr : pLeader );
+			}
+			else
+			{
+				const int iRed = GetGlobalTeam( TEAM_RED )->GetScore();
+				const int iBlue = GetGlobalTeam( TEAM_BLUE )->GetScore();
+				EndRound( iRed > iBlue ? TEAM_RED : iBlue > iRed ? TEAM_BLUE : TEAM_UNASSIGNED );
+			}
+		}
+		else
+		{
+			Hardpoint_Think();
 		}
 		break;
 
@@ -105,13 +124,44 @@ void CHL2MPRules::RoundThink()
 	}
 }
 
+void CHL2MPRules::StartNewMatch()
+{
+	StartRound( true, true );
+}
+
 void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 {
+	const bool bTeamplay = HL2MP_GetGameMode() != GameMode::FFA;
+	teamplay.SetValue( bTeamplay ? 1 : 0 );
+	m_bTeamPlayEnabled = bTeamplay;
+
+	// Sync already-connected players if the gamemode switched into or out of FFA.
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CHL2MP_Player *pPlayer = ToHL2MPPlayer( UTIL_PlayerByIndex( i ) );
+		if ( !pPlayer || !pPlayer->IsConnected() || pPlayer->GetTeamNumber() == TEAM_SPECTATOR )
+			continue;
+
+		if ( !bTeamplay && pPlayer->GetTeamNumber() != TEAM_UNASSIGNED )
+		{
+			pPlayer->ChangeTeam( TEAM_UNASSIGNED );
+		}
+		else if ( bTeamplay && pPlayer->GetTeamNumber() == TEAM_UNASSIGNED && !bResetMap )
+		{
+			pPlayer->PickDefaultSpawnTeam();
+		}
+	}
+
 	if ( bNewMatch )
 	{
 		m_iRoundNumber = 0;
 		m_iRedRoundWins = 0;
 		m_iBlueRoundWins = 0;
+		MatchPause_OnNewMatch();
+	}
+	else
+	{
+		MatchPause_OnRoundEnd();
 	}
 
 	m_iRoundNumber = m_iRoundNumber + 1;
@@ -130,10 +180,36 @@ void CHL2MPRules::StartRound( bool bNewMatch, bool bResetMap )
 		GetGlobalTeam( TEAM_RED )->SetScore( 0 );
 		GetGlobalTeam( TEAM_BLUE )->SetScore( 0 );
 	}
+
+	// Run after RestartGame() so freshly-recreated map entities (func_bomb_target) and beams persist.
+	LeadedGhost_ClearAll();
+	Gamemodes_OnRoundStart( bNewMatch );
+}
+
+void CHL2MPRules::EndFFAMatch( CBasePlayer *pWinner )
+{
+	MatchPause_OnRoundEnd();
+	FieldGuide_CloseAll( false );
+	LeadedGhost_ClearAll();
+
+	m_iRoundWinner = pWinner ? 1 : TEAM_UNASSIGNED;
+	m_iRoundState = static_cast<int>( RoundState::MatchOver );
+	m_flRoundStateEndTime = gpGlobals->curtime + mp_round_break.GetFloat();
+
+	Gamemodes_OnRoundEnd();
+
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		if ( CBasePlayer *pPlayer = UTIL_PlayerByIndex( i ) )
+			pPlayer->AddFlag( FL_FROZEN );
+	}
 }
 
 void CHL2MPRules::EndRound( int iWinner )
 {
+	MatchPause_OnRoundEnd();
+	FieldGuide_CloseAll( false );
+	LeadedGhost_ClearAll();
 	if ( iWinner == TEAM_RED )
 		m_iRedRoundWins = m_iRedRoundWins + 1;
 	else if ( iWinner == TEAM_BLUE )
@@ -155,6 +231,8 @@ void CHL2MPRules::EndRound( int iWinner )
 		m_iRoundState = static_cast<int>( RoundState::RoundOver );
 	}
 	m_flRoundStateEndTime = gpGlobals->curtime + mp_round_break.GetFloat();
+
+	Gamemodes_OnRoundEnd();
 
 	if ( iWinner == TEAM_RED || iWinner == TEAM_BLUE )
 		Announcer_Play( iWinner == TEAM_RED ? "Announcer.RedWins" : "Announcer.BlueWins" );

@@ -80,14 +80,38 @@ public:
 	void HandleSpeedChanges( CMoveData *mv );
 	void ReduceTimers( CMoveData *mv );
 
-	// Mod: leaning and sliding (shared/hl2mp/hl2mp_movement.h).
+	// Mod: leaning, sliding, and wall running (shared/hl2mp/hl2mp_movement.h).
 	float GetLeanAmount() const { return m_flLeanAmount; }	// -1 = full left, 1 = full right
 	void SetLeanAmount( float flLean ) { m_flLeanAmount = flLean; }
 	float GetLeanAngle() const;
 	bool IsSliding() const { return m_bSliding; }
 	void SetSliding( bool bSliding ) { m_bSliding = bSliding; }
 	float GetSlideTiltAngle() const;
+	float GetLeadedGhostEndTime() const { return m_flLeadedGhostEndTime; }
+	void SetLeadedGhostEndTime( float flEndTime ) { m_flLeadedGhostEndTime = flEndTime; }
+	bool IsLeadedGhosted() const { return m_flLeadedGhostEndTime > gpGlobals->curtime; }
 	void UpdateSlideTilt();
+	bool IsWallRunning() const { return m_bWallRunning; }
+	void SetWallRunning( bool bWallRunning ) { m_bWallRunning = bWallRunning; }
+	const Vector &GetWallRunNormal() const { return m_vecWallRunNormal.Get(); }
+	void SetWallRunNormal( const Vector &vecNormal ) { m_vecWallRunNormal = vecNormal; }
+	float GetWallRunTime() const { return m_flWallRunTime; }
+	void SetWallRunTime( float flTime ) { m_flWallRunTime = flTime; }
+	float GetWallRunStallTime() const { return m_flWallRunStallTime; }
+	void SetWallRunStallTime( float flTime ) { m_flWallRunStallTime = flTime; }
+	float GetWallRunCooldown() const { return m_flWallRunCooldown; }
+	void SetWallRunCooldown( float flCooldown ) { m_flWallRunCooldown = flCooldown; }
+	float GetWallRunAirPeakSpeed() const { return m_flWallRunAirPeakSpeed; }
+	void SetWallRunAirPeakSpeed( float flSpeed ) { m_flWallRunAirPeakSpeed = flSpeed; }
+	float GetWallRunAirPeakTime() const { return m_flWallRunAirPeakTime; }
+	void SetWallRunAirPeakTime( float flTime ) { m_flWallRunAirPeakTime = flTime; }
+	float GetWallRunStepDist() const { return m_flWallRunStepDist; }
+	void SetWallRunStepDist( float flDist ) { m_flWallRunStepDist = flDist; }
+	float GetWallRunBodyTiltAngle() const;
+	bool HasDoubleJumped() const { return m_bDoubleJumped; }
+	void SetDoubleJumped( bool bDoubleJumped ) { m_bDoubleJumped = bDoubleJumped; }
+	float GetDoubleJumpReadyTime() const { return m_flDoubleJumpReadyTime; }
+	void SetDoubleJumpReadyTime( float flTime ) { m_flDoubleJumpReadyTime = flTime; }
 	Vector EyePosition() override;
 	void SetupBones( matrix3x4_t *pBoneToWorld, int boneMask ) override;
 	virtual void Weapon_Drop( CBaseCombatWeapon *pWeapon, const Vector *pvecTarget = NULL, const Vector *pVelocity = NULL );
@@ -157,6 +181,7 @@ public:
 	CNetworkHandle( CBaseEntity, m_hRagdoll );	// networked entity handle 
 
 	virtual bool	CanHearAndReadChatFrom( CBasePlayer *pPlayer );
+	virtual void	SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize );	// Mod: portal PVS
 
 	bool IsThreatAimingTowardMe( CBaseEntity* threat, float cosTolerance = 0.8f ) const;
 	bool IsThreatFiringAtMe( CBaseEntity* threat ) const;
@@ -172,7 +197,19 @@ private:
 
 	CNetworkVar( float, m_flLeanAmount );	// Mod
 	CNetworkVar( bool, m_bSliding );		// Mod
+	CNetworkVar( bool, m_bWallRunning );	// Mod
+	CNetworkVar( bool, m_bDoubleJumped );	// Mod
+	CNetworkVar( float, m_flDoubleJumpReadyTime );	// Mod
+	CNetworkVector( m_vecWallRunNormal );	// Mod
+	CNetworkVar( float, m_flWallRunTime );	// Mod
+	CNetworkVar( float, m_flWallRunStallTime );	// Mod
+	CNetworkVar( float, m_flWallRunCooldown );	// Mod
+	CNetworkVar( float, m_flWallRunAirPeakSpeed );	// Mod
+	CNetworkVar( float, m_flWallRunAirPeakTime );	// Mod
+	float m_flWallRunStepDist = 0.0f;		// Mod
+	CNetworkVar( float, m_flLeadedGhostEndTime );	// Mod
 	float m_flSlideTilt = 0.0f;				// Mod: 0 = upright, 1 = fully leaned back into a slide.
+	float m_flWallRunBodyTilt = 0.0f;		// Mod: -1..1 body roll away from the wall.
 
 	float m_flNextModelChangeTime;
 	float m_flNextTeamChangeTime;
