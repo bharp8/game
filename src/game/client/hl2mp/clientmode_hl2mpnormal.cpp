@@ -134,6 +134,46 @@ void ClientModeHL2MPNormal::Init()
 		con_enable.SetValue( 1 );
 }
 
+namespace
+{
+	// Mod: runs after valve.rc / config.cfg execute so an existing config.cfg cannot leave con_enable at 0.
+	class CConsoleEnablerSystem : public CAutoGameSystemPerFrame
+	{
+	public:
+		CConsoleEnablerSystem() : CAutoGameSystemPerFrame( "CConsoleEnablerSystem" ) {}
+
+		void EnsureConsoleEnabled()
+		{
+			ConVarRef con_enable( "con_enable" );
+			if ( con_enable.IsValid() && !con_enable.GetBool() )
+				con_enable.SetValue( 1 );
+
+			if ( engine )
+			{
+				const char *pszBind = engine->Key_LookupBinding( "toggleconsole" );
+				if ( !pszBind || !pszBind[0] )
+					engine->ClientCmd_Unrestricted( "bind \"`\" toggleconsole\n" );
+			}
+		}
+
+		void PostInit() override { EnsureConsoleEnabled(); }
+
+		void Update( float ) override
+		{
+			if ( !m_bApplied )
+			{
+				m_bApplied = true;
+				EnsureConsoleEnabled();
+			}
+		}
+
+	private:
+		bool m_bApplied = false;
+	};
+
+	CConsoleEnablerSystem g_ConsoleEnablerSystem;
+}
+
 
 //-----------------------------------------------------------------------------
 // Mod: while the rhythm minigame is up, it gets keys first and decides whether game binds still run.
@@ -144,8 +184,9 @@ int ClientModeHL2MPNormal::KeyInput( int down, ButtonCode_t keynum, const char *
 	if ( !engine->Con_IsVisible() && !enginevgui->IsGameUIVisible() )
 	{
 		const bool bPauseBound = pszCurrentBinding && !Q_stricmp( pszCurrentBinding, HL2MPPause::COMMAND );
-		const bool bUnboundP = keynum == KEY_P && ( !pszCurrentBinding || !pszCurrentBinding[0] );
-		if ( bPauseBound || bUnboundP )
+		const bool bDefaultOrUnboundP = keynum == KEY_P && ( !pszCurrentBinding || !pszCurrentBinding[0]
+			|| !Q_stricmp( pszCurrentBinding, "headtrack_reset_home_pos" ) );
+		if ( bPauseBound || bDefaultOrUnboundP )
 		{
 			if ( down )
 				engine->ServerCmd( HL2MPPause::COMMAND );
